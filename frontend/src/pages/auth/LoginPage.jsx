@@ -83,6 +83,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Username or email (e.g. student@wishwin.edu)"
@@ -102,6 +103,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -135,42 +137,44 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Quick Demo Credentials */}
-          <div className="mt-6 pt-4 border-t border-dashed border-slate-200">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 text-center">
-              Quick Test Logins (Demo Seeds)
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => handleDemoFill('admin@wishwin.edu', 'Admin@12345')}
-                className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
-              >
-                🔑 Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoFill('teacher@wishwin.edu', 'Password@12345')}
-                className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
-              >
-                👨‍🏫 Teacher
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoFill('student@wishwin.edu', 'Password@12345')}
-                className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
-              >
-                🎒 Student
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoFill('parent@wishwin.edu', 'Password@12345')}
-                className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
-              >
-                👨‍👩‍👧 Parent
-              </button>
+          {/* Quick Demo Credentials (Only rendered in local development) */}
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-4 border-t border-dashed border-slate-200">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 text-center">
+                Quick Test Logins (Dev Mode Only)
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleDemoFill('admin@wishwin.edu', 'Admin@12345')}
+                  className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
+                >
+                  🔑 Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDemoFill('teacher@wishwin.edu', 'Password@12345')}
+                  className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
+                >
+                  👨‍🏫 Teacher
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDemoFill('student@wishwin.edu', 'Password@12345')}
+                  className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
+                >
+                  🎒 Student
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDemoFill('parent@wishwin.edu', 'Password@12345')}
+                  className="px-2 py-1.5 rounded bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-left transition font-medium border border-slate-200"
+                >
+                  👨‍👩‍👧 Parent
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

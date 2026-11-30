@@ -338,6 +338,12 @@ async function createQuiz(req, res) {
 
     // If Google Form or BOTH, ensure URL format is valid if provided
     let cleanGoogleFormUrl = googleFormUrl ? googleFormUrl.trim() : null;
+    if (cleanGoogleFormUrl && !/^https?:\/\//i.test(cleanGoogleFormUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Google Form URL must begin with https:// or http://.',
+      });
+    }
     if (chosenQuizType === 'GOOGLE_FORM' && !cleanGoogleFormUrl) {
       return res.status(400).json({
         success: false,
@@ -493,21 +499,37 @@ async function updateQuiz(req, res) {
       ]
     );
 
-    // If questions are provided, replace them
+    // If questions are provided, update existing questions in-place by id where possible to preserve historical quiz_answers
     if (Array.isArray(questions)) {
-      // Delete existing questions (cascade deletes quiz_options)
-      await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [id]);
+      const [existingQuestions] = await connection.query(
+        `SELECT id FROM quiz_questions WHERE quiz_id = ? ORDER BY id ASC`,
+        [id]
+      );
+      const existingIds = existingQuestions.map((eq) => eq.id);
+      const retainedIds = [];
 
-      for (const q of questions) {
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
         if (!q.questionText || !q.questionText.trim()) continue;
 
-        const [questionResult] = await connection.query(
-          `INSERT INTO quiz_questions (quiz_id, question_text, question_type, marks)
-           VALUES (?, ?, ?, ?)`,
-          [id, q.questionText.trim(), q.questionType || 'MCQ', Number(q.marks) || 1]
-        );
+        let questionId = q.id && existingIds.includes(Number(q.id)) ? Number(q.id) : existingIds[i] || null;
 
-        const questionId = questionResult.insertId;
+        if (questionId) {
+          retainedIds.push(questionId);
+          await connection.query(
+            `UPDATE quiz_questions SET question_text = ?, question_type = ?, marks = ? WHERE id = ? AND quiz_id = ?`,
+            [q.questionText.trim(), q.questionType || 'MCQ', Number(q.marks) || 1, questionId, id]
+          );
+          await connection.query(`DELETE FROM quiz_options WHERE question_id = ?`, [questionId]);
+        } else {
+          const [questionResult] = await connection.query(
+            `INSERT INTO quiz_questions (quiz_id, question_text, question_type, marks)
+             VALUES (?, ?, ?, ?)`,
+            [id, q.questionText.trim(), q.questionType || 'MCQ', Number(q.marks) || 1]
+          );
+          questionId = questionResult.insertId;
+          retainedIds.push(questionId);
+        }
 
         if (Array.isArray(q.options)) {
           for (const opt of q.options) {
@@ -519,6 +541,12 @@ async function updateQuiz(req, res) {
             );
           }
         }
+      }
+
+      // Delete only removed questions
+      const removedIds = existingIds.filter((eid) => !retainedIds.includes(eid));
+      if (removedIds.length > 0) {
+        await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ? AND id IN (?)`, [id, removedIds]);
       }
     }
 
@@ -798,6 +826,29 @@ async function getQuizAttempts(req, res) {
     const { id } = req.params;
     const user = req.user;
 
+    // Verify quiz exists and check teacher ownership
+    const [quizRows] = await pool.query(
+      `SELECT q.id, q.created_by, c.teacher_id
+       FROM quizzes q
+       JOIN classes c ON q.class_id = c.id
+       WHERE q.id = ?`,
+      [id]
+    );
+
+    if (quizRows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Quiz not found.',
+      });
+    }
+
+    if (user.role === 'TEACHER' && quizRows[0].created_by !== user.id && quizRows[0].teacher_id !== user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to view attempts for this quiz.',
+      });
+    }
+
     let query = `
       SELECT 
         qa.id,
@@ -816,6 +867,9 @@ async function getQuizAttempts(req, res) {
 
     if (user.role === 'STUDENT') {
       query += ` AND qa.student_id = ?`;
+      params.push(user.id);
+    } else if (user.role === 'PARENT') {
+      query += ` AND qa.student_id IN (SELECT student_id FROM parent_students WHERE parent_id = ?)`;
       params.push(user.id);
     }
 

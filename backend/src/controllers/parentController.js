@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
-const { getNextRenewalDate, getRenewalLabel, formatDateOnly } = require('./paymentController');
+const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES } = require('./paymentController');
 
 // GET /api/parent/children - List all children of the logged-in parent
 async function getChildren(req, res) {
@@ -81,11 +81,11 @@ async function createChildAccount(req, res) {
     // 1. Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 2. Insert student user
+    // 2. Insert student user (Never store plaintext password)
     const [userResult] = await connection.query(
-      `INSERT INTO users (first_name, last_name, email, password_hash, raw_password, role, status)
-       VALUES (?, ?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
-      [firstName.trim(), lastName.trim(), studentEmail, passwordHash, password]
+      `INSERT INTO users (first_name, last_name, email, password_hash, role, status)
+       VALUES (?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
+      [firstName.trim(), lastName.trim(), studentEmail, passwordHash]
     );
     const newStudentId = userResult.insertId;
 
@@ -95,11 +95,11 @@ async function createChildAccount(req, res) {
       [parentId, newStudentId]
     );
 
-    // 4. Enroll child in selected class categories
+    // 4. Determine selected class categories & server-side fee calculation
     // categories can be grade IDs: 2 (Grade 04), 3 (Grade 05), 4 (Quiz Class)
     let categoryIds = [3]; // default Grade 05 if not provided
     if (Array.isArray(categories) && categories.length > 0) {
-      categoryIds = categories.map((c) => parseInt(c, 10)).filter((n) => !isNaN(n));
+      categoryIds = [...new Set(categories.map((c) => parseInt(c, 10)).filter((n) => !isNaN(n)))];
     }
 
     const [classesToEnroll] = await connection.query(
@@ -107,36 +107,40 @@ async function createChildAccount(req, res) {
       [categoryIds]
     );
 
-    for (const c of classesToEnroll) {
-      await connection.query(
-        `INSERT IGNORE INTO enrollments (student_id, class_id, status) VALUES (?, ?, 'ACTIVE')`,
-        [newStudentId, c.id]
-      );
-    }
-
     // 5. Record initial course registration payment in payments table
     let paymentReceipt = null;
+    let initialEnrollmentStatus = 'INACTIVE';
+
     if (req.body.paymentDetails || req.body.paid) {
       const pDetails = req.body.paymentDetails || {};
-      const amount = parseFloat(pDetails.amount) || (categoryIds.length * 2500);
       const paymentMethod = pDetails.paymentMethod || 'MOCK_CARD';
-      const cardLast4 = pDetails.cardLast4 || '4242';
+      const isReceipt = paymentMethod === 'MOCK_BANK_RECEIPT' || paymentMethod === 'RECEIPT';
+      const paymentStatus = isReceipt ? 'PENDING' : 'COMPLETED';
+      initialEnrollmentStatus = paymentStatus === 'COMPLETED' ? 'ACTIVE' : 'INACTIVE';
+
+      // Server-side authoritative fee calculation
+      const calculatedAmount = categoryIds.reduce(
+        (sum, id) => sum + (CATEGORY_FEES[id]?.fee || 2500),
+        0
+      );
+      const cardLast4 = isReceipt ? null : String(pDetails.cardLast4 || '4242').slice(-4);
       const now = new Date();
       const billingMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const validUntil = getNextRenewalDate(now);
-      const transactionId = pDetails.transactionId || `WW-MOCK-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const transactionId = `WW-MOCK-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
       await connection.query(
         `INSERT INTO payments 
          (student_id, payer_user_id, transaction_id, amount, currency, payment_method, 
           payment_status, billing_month, valid_until, categories, card_last4, notes)
-         VALUES (?, ?, ?, ?, 'LKR', ?, 'COMPLETED', ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, 'LKR', ?, ?, ?, ?, ?, ?, ?)`,
         [
           newStudentId,
           parentId,
           transactionId,
-          amount,
+          calculatedAmount,
           paymentMethod,
+          paymentStatus,
           billingMonth,
           validUntil,
           JSON.stringify(categoryIds),
@@ -147,11 +151,19 @@ async function createChildAccount(req, res) {
 
       paymentReceipt = {
         transactionId,
-        amount,
+        amount: calculatedAmount,
+        paymentStatus,
         validUntil,
         billingMonth,
         renewalLabel: getRenewalLabel(validUntil),
       };
+    }
+
+    for (const c of classesToEnroll) {
+      await connection.query(
+        `INSERT IGNORE INTO enrollments (student_id, class_id, status) VALUES (?, ?, ?)`,
+        [newStudentId, c.id, initialEnrollmentStatus]
+      );
     }
 
     await connection.commit();
@@ -174,7 +186,7 @@ async function createChildAccount(req, res) {
     console.error('Error creating child account:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to create student account.',
+      message: 'Failed to create student account.',
     });
   } finally {
     connection.release();
@@ -187,42 +199,25 @@ async function getChildSummary(req, res) {
     const parentId = req.user.id;
     const requestedStudentId = req.query.studentId ? parseInt(req.query.studentId, 10) : null;
 
-    // 1. Get linked student(s)
-    let [children] = await pool.query(
-      `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
-       FROM parent_students ps
-       JOIN users u ON ps.student_id = u.id
-       WHERE ps.parent_id = ?
-       ORDER BY u.id ASC`,
-      [parentId]
-    );
-
-    // Fallback: If no link exists in parent_students, match by last name or demo student (id=3)
-    if (children.length === 0) {
-      const [parentUser] = await pool.query('SELECT last_name FROM users WHERE id = ?', [parentId]);
-      if (parentUser.length > 0 && parentUser[0].last_name) {
-        const [matched] = await pool.query(
-          `SELECT id, first_name, last_name, email, phone, status, created_at
-           FROM users
-           WHERE role = 'STUDENT' AND last_name = ?
-           LIMIT 1`,
-          [parentUser[0].last_name]
-        );
-        if (matched.length > 0) {
-          children = matched;
-        }
-      }
-
-      // Default fallback to first active student
-      if (children.length === 0) {
-        const [defaultStudent] = await pool.query(
-          `SELECT id, first_name, last_name, email, phone, status, created_at
-           FROM users
-           WHERE role = 'STUDENT' AND status = 'ACTIVE'
-           ORDER BY id ASC LIMIT 1`
-        );
-        children = defaultStudent;
-      }
+    // 1. Get strictly linked student(s) for this parent (or requested student if ADMIN)
+    let children = [];
+    if (req.user.role === 'ADMIN' && requestedStudentId) {
+      const [adminChild] = await pool.query(
+        `SELECT id, first_name, last_name, email, phone, status, created_at
+         FROM users WHERE id = ? AND role = 'STUDENT'`,
+        [requestedStudentId]
+      );
+      children = adminChild;
+    } else {
+      const [linkedChildren] = await pool.query(
+        `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
+         FROM parent_students ps
+         JOIN users u ON ps.student_id = u.id
+         WHERE ps.parent_id = ?
+         ORDER BY u.id ASC`,
+        [parentId]
+      );
+      children = linkedChildren;
     }
 
     if (children.length === 0) {
@@ -233,11 +228,17 @@ async function getChildSummary(req, res) {
       });
     }
 
-    // Select requested child or default to first
+    // Select requested child (verify ownership) or default to first linked child
     let child = children[0];
     if (requestedStudentId) {
       const found = children.find((c) => c.id === requestedStudentId);
-      if (found) child = found;
+      if (!found) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to view records for this student.',
+        });
+      }
+      child = found;
     }
 
     // 2. Enrolled Classes

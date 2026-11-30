@@ -8,7 +8,7 @@ const fileFilter = (req, file, cb) => {
   const isPdfExt = ext === '.pdf';
   const isPdfMime = file.mimetype === 'application/pdf' || file.mimetype === 'application/x-pdf';
 
-  if (isPdfExt || isPdfMime) {
+  if (isPdfExt && isPdfMime) {
     cb(null, true);
   } else {
     cb(new Error('Invalid file type. Only PDF documents (.pdf) are allowed in Phase 1.'), false);
@@ -35,7 +35,7 @@ const receiptFilter = (req, file, cb) => {
     'application/x-pdf',
   ];
 
-  if (allowedExts.includes(ext) || allowedMimes.includes(file.mimetype)) {
+  if (allowedExts.includes(ext) && allowedMimes.includes(file.mimetype)) {
     cb(null, true);
   } else {
     cb(new Error('Invalid file type. Please upload an image (JPG, PNG, WEBP) or PDF of your receipt.'), false);

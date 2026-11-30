@@ -240,7 +240,7 @@ async function createMaterial(req, res) {
     console.error('Error creating learning material:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to upload learning material.',
+      message: 'Failed to upload learning material.',
     });
   }
 }

@@ -194,6 +194,7 @@ async function processMockPayment(req, res) {
   const connection = await pool.getConnection();
   try {
     const payerId = req.user.id;
+    const userRole = req.user.role;
     const {
       studentId,
       categories,
@@ -208,16 +209,25 @@ async function processMockPayment(req, res) {
       return res.status(400).json({ success: false, message: 'Valid student ID is required.' });
     }
 
-    const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      return res.status(400).json({ success: false, message: 'A valid payment amount is required.' });
+    // Verify ownership/authorization before charging or uploading receipt (Prevents IDOR)
+    if (userRole === 'STUDENT' && payerId !== parsedStudentId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized to submit payment for another student.',
+      });
     }
 
-    // Handle receipt file upload if provided
-    let receiptUrl = null;
-    if (req.file) {
-      const uploadResult = await uploadReceiptFile(req.file);
-      receiptUrl = uploadResult.fileUrl;
+    if (userRole === 'PARENT') {
+      const [link] = await connection.query(
+        'SELECT 1 FROM parent_students WHERE parent_id = ? AND student_id = ?',
+        [payerId, parsedStudentId]
+      );
+      if (link.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not linked to this student account.',
+        });
+      }
     }
 
     // Parse categories if sent as JSON string or string from FormData
@@ -228,6 +238,27 @@ async function processMockPayment(req, res) {
       } catch (e) {
         parsedCategories = categories.split(',').map((s) => s.trim()).filter(Boolean);
       }
+    }
+
+    const validCategoryIds = Array.isArray(parsedCategories)
+      ? [...new Set(parsedCategories.map((c) => parseInt(c, 10)).filter((n) => !isNaN(n) && CATEGORY_FEES[n]))]
+      : [];
+
+    // Calculate authoritative fee server-side when categories are specified
+    const parsedAmount =
+      validCategoryIds.length > 0
+        ? validCategoryIds.reduce((sum, id) => sum + CATEGORY_FEES[id].fee, 0)
+        : parseFloat(amount);
+
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'A valid payment amount is required.' });
+    }
+
+    // Handle receipt file upload if provided
+    let receiptUrl = null;
+    if (req.file) {
+      const uploadResult = await uploadReceiptFile(req.file);
+      receiptUrl = uploadResult.fileUrl;
     }
 
     const isReceipt =
@@ -316,7 +347,7 @@ async function processMockPayment(req, res) {
     console.error('Error processing mock payment:', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Payment processing failed.',
+      message: 'Payment processing failed.',
     });
   } finally {
     connection.release();
@@ -331,6 +362,30 @@ async function getPaymentHistory(req, res) {
     const studentId = parseInt(req.params.studentId, 10);
     if (!studentId || isNaN(studentId)) {
       return res.status(400).json({ success: false, message: 'Valid student ID is required.' });
+    }
+
+    // Verify ownership/authorization (Prevents IDOR)
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
+    if (userRole === 'STUDENT' && userId !== studentId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized to view payment history for another student.',
+      });
+    }
+
+    if (userRole === 'PARENT') {
+      const [link] = await pool.query(
+        'SELECT 1 FROM parent_students WHERE parent_id = ? AND student_id = ?',
+        [userId, studentId]
+      );
+      if (link.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not linked to this student.',
+        });
+      }
     }
 
     const [rows] = await pool.query(
@@ -579,7 +634,21 @@ async function approvePaymentAdmin(req, res) {
       return res.status(404).json({ success: false, message: 'Payment record not found.' });
     }
 
+    if (payments[0].payment_status !== 'PENDING') {
+      return res.status(400).json({
+        success: false,
+        message: `Only PENDING payments can be rejected (current status: ${payments[0].payment_status}).`,
+      });
+    }
+
     const payment = payments[0];
+    if (payment.payment_status === 'COMPLETED') {
+      return res.status(400).json({
+        success: false,
+        message: 'This payment has already been approved.',
+      });
+    }
+
     const now = new Date();
     const newValidUntil = getNextRenewalDate(now);
 
@@ -663,6 +732,13 @@ async function rejectPaymentAdmin(req, res) {
     const [payments] = await pool.query(`SELECT * FROM payments WHERE id = ?`, [paymentId]);
     if (payments.length === 0) {
       return res.status(404).json({ success: false, message: 'Payment record not found.' });
+    }
+
+    if (payments[0].payment_status !== 'PENDING') {
+      return res.status(400).json({
+        success: false,
+        message: `Only PENDING payments can be rejected (current status: ${payments[0].payment_status}).`,
+      });
     }
 
     await pool.query(

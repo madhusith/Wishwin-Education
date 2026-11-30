@@ -7,8 +7,12 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'wishwin_lms',
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '50', 10),
+  maxIdle: parseInt(process.env.DB_CONNECTION_LIMIT || '50', 10),
+  idleTimeout: 60000,
   queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
   ...(process.env.DB_SSL === 'true'
     ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } }
     : {}),

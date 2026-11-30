@@ -118,7 +118,11 @@ export default function AdminUsersPage() {
   };
 
   const copyFullCredentials = (u) => {
-    const text = `Wishwin LMS Login Credentials\nName: ${u.firstName} ${u.lastName}\nUsername / Email: ${u.email}\nPassword: ${u.rawPassword || 'Wishwin@123'}\nLogin URL: ${window.location.origin}/login`;
+    if (!u.rawPassword) {
+      openResetModal(u);
+      return;
+    }
+    const text = `Wishwin LMS Login Credentials\nName: ${u.firstName} ${u.lastName}\nUsername / Email: ${u.email}\nPassword: ${u.rawPassword}\nLogin URL: ${window.location.origin}/login`;
     copyToClipboard(text, `full-${u.id}`);
   };
 
@@ -421,42 +425,55 @@ export default function AdminUsersPage() {
                         </div>
                       </td>
 
-                      {/* Password with Reveal & Copy */}
+                      {/* Password with Reveal & Copy (Only revealed if set/reset in current session) */}
                       <td className="py-3.5 px-4">
                         <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
                           <span
                             className={`font-mono text-xs font-bold ${
-                              isPasswordRevealed ? 'text-blue-700 select-all' : 'text-slate-400 tracking-widest'
+                              isPasswordRevealed && u.rawPassword ? 'text-blue-700 select-all' : 'text-slate-400 tracking-widest'
                             }`}
                           >
-                            {isPasswordRevealed ? (u.rawPassword || 'Wishwin@123') : '••••••••'}
+                            {isPasswordRevealed && u.rawPassword ? u.rawPassword : '••••••••'}
                           </span>
 
-                          <button
-                            type="button"
-                            onClick={() => togglePasswordVisibility(u.id)}
-                            title={isPasswordRevealed ? 'Hide Password' : 'Show Password'}
-                            className="text-slate-400 hover:text-slate-700 transition p-0.5 cursor-pointer ml-1"
-                          >
-                            {isPasswordRevealed ? (
-                              <EyeOff className="w-3.5 h-3.5 text-slate-600" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          {u.rawPassword ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => togglePasswordVisibility(u.id)}
+                                title={isPasswordRevealed ? 'Hide Password' : 'Show Newly Set Password'}
+                                className="text-slate-400 hover:text-slate-700 transition p-0.5 cursor-pointer ml-1"
+                              >
+                                {isPasswordRevealed ? (
+                                  <EyeOff className="w-3.5 h-3.5 text-slate-600" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(u.rawPassword || 'Wishwin@123', `pass-${u.id}`)}
-                            title="Copy Password"
-                            className="text-slate-400 hover:text-blue-600 transition p-0.5 cursor-pointer"
-                          >
-                            {isPassCopied ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(u.rawPassword, `pass-${u.id}`)}
+                                title="Copy Password"
+                                className="text-slate-400 hover:text-blue-600 transition p-0.5 cursor-pointer"
+                              >
+                                {isPassCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openResetModal(u)}
+                              title="Passwords are stored as secure bcrypt hashes. Click to reset & copy new password."
+                              className="text-[10px] font-semibold text-amber-700 hover:underline ml-1 cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          )}
                         </div>
                       </td>
 

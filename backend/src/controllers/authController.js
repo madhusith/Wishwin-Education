@@ -2,12 +2,24 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/database');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'wishwin_lms_super_secure_phase1_secret_key_2026';
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) {
+    return process.env.JWT_SECRET;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('CRITICAL: JWT_SECRET environment variable must be configured in production.');
+  }
+  return 'wishwin_lms_dev_fallback_secret_key_2026';
+}
+
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 // Generate JWT token helper
 function generateToken(userId, role) {
-  return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign({ userId, role }, getJwtSecret(), {
+    algorithm: 'HS256',
+    expiresIn: JWT_EXPIRES_IN,
+  });
 }
 
 // POST /api/auth/register (Step C1)
@@ -68,11 +80,11 @@ async function register(req, res) {
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(password, saltRounds);
 
-    // 7. Insert new user
+    // 7. Insert new user (Never store plaintext password)
     const [result] = await pool.query(
-      `INSERT INTO users (first_name, last_name, email, phone, password_hash, raw_password, role, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-      [firstName.trim(), lastName.trim(), email.toLowerCase().trim(), phone ? phone.trim() : null, passwordHash, password, normalizedRole]
+      `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+      [firstName.trim(), lastName.trim(), email.toLowerCase().trim(), phone ? phone.trim() : null, passwordHash, normalizedRole]
     );
 
     const userId = result.insertId;
@@ -113,14 +125,14 @@ async function login(req, res) {
       });
     }
 
-    // Fetch user by email or username (for students who enter their username without domain)
+    // Fetch user by exact email or student username (@student.wishwin.edu)
     const cleanIdentifier = email.toLowerCase().trim();
     const [rows] = await pool.query(
       `SELECT id, first_name, last_name, email, password_hash, role, status 
        FROM users 
-       WHERE email = ? OR email = ? OR email LIKE ?
+       WHERE email = ? OR email = ?
        LIMIT 1`,
-      [cleanIdentifier, `${cleanIdentifier}@student.wishwin.edu`, `${cleanIdentifier}@%`]
+      [cleanIdentifier, `${cleanIdentifier}@student.wishwin.edu`]
     );
 
     if (rows.length === 0) {
@@ -179,8 +191,17 @@ async function getMe(req, res) {
   });
 }
 
+// POST /api/auth/logout
+async function logout(req, res) {
+  return res.status(200).json({
+    success: true,
+    message: 'Logged out successfully.',
+  });
+}
+
 module.exports = {
   register,
   login,
   getMe,
+  logout,
 };

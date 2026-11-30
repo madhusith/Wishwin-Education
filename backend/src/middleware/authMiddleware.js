@@ -1,6 +1,16 @@
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/database');
 
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) {
+    return process.env.JWT_SECRET;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('CRITICAL: JWT_SECRET environment variable must be configured in production.');
+  }
+  return 'wishwin_lms_dev_fallback_secret_key_2026';
+}
+
 // Verify JWT token from Authorization header
 async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
@@ -16,7 +26,7 @@ async function authenticateToken(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'wishwin_lms_super_secure_phase1_secret_key_2026');
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
     
     // Verify user exists and is ACTIVE
     const [rows] = await pool.query(
