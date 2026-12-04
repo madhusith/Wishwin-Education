@@ -1,0 +1,20 @@
+# Self-Hosted LiveKit Server Configuration (Tuned for 500+ Concurrent Students on 8 vCPU / 16 GB VPS)
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+
+room:
+  auto_create: true
+  empty_timeout: 300
+  max_participants: 600
+
+logging:
+  level: info
+
+# Replace wishwin_livekit_key and wishwin_livekit_secret_change_me_in_prod with your LIVEKIT_API_KEY and LIVEKIT_API_SECRET
+keys:
+  wishwin_livekit_key: wishwin_livekit_secret_change_me_in_prod

@@ -1,0 +1,11 @@
+# Automatic HTTPS Reverse Proxy for Backend API & Self-Hosted LiveKit Server
+# Replace wishwinedu.com with your actual purchased .com domain
+
+{$API_DOMAIN:api.wishwinedu.com} {
+    encode gzip
+    reverse_proxy backend:5000
+}
+
+{$LIVEKIT_DOMAIN:live.wishwinedu.com} {
+    reverse_proxy host.docker.internal:7880
+}

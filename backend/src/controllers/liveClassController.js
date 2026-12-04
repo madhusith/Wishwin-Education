@@ -453,10 +453,10 @@ async function getLiveToken(req, res) {
       at.addGrant({
         roomJoin: true,
         room: roomName,
-        canPublish: true, // Allows student camera publishing
+        canPublish: isTeacherOrAdmin, // Only teacher publishes video/audio by default for 500-student scale
         canPublishSources: isTeacherOrAdmin
           ? [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE]
-          : [TrackSource.CAMERA], // Students can turn on video by default; mic is locked until teacher unmutes
+          : [], // Student mic is dynamically enabled when teacher clicks Unmute
         canPublishData: true, // Chat, Hand raise reactions, and control messages
         canSubscribe: true,
         roomAdmin: isTeacherOrAdmin, // Enables teacher host controls: Mute, unmute, manage room

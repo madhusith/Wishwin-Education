@@ -501,7 +501,7 @@ export default function EmbeddedLiveKitRoom({
       className="fixed inset-0 z-50 w-screen h-screen h-[100dvh] max-w-full max-h-full bg-slate-950 flex flex-col overflow-hidden select-none"
     >
       <LiveKitRoom
-        video={true}
+        video={isTeacher}
         audio={isTeacher}
         token={token}
         serverUrl={serverUrl}
