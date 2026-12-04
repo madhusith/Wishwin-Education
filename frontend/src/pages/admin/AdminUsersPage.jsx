@@ -608,8 +608,8 @@ export default function AdminUsersPage() {
                 </div>
                 <div className="flex justify-between items-center text-slate-500">
                   <span>Current Password:</span>
-                  <strong className="text-blue-700 font-mono">
-                    {resetModal.user?.rawPassword || 'Wishwin@123'}
+                  <strong className={resetModal.user?.rawPassword ? 'text-blue-700 font-mono' : 'text-slate-400 italic font-medium'}>
+                    {resetModal.user?.rawPassword || 'Encrypted (hidden for security)'}
                   </strong>
                 </div>
               </div>
