@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
 const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES } = require('./paymentController');
+const { encryptPassword } = require('../utils/passwordCipher');
 
 // GET /api/parent/children - List all children of the logged-in parent
 async function getChildren(req, res) {
@@ -81,11 +82,11 @@ async function createChildAccount(req, res) {
     // 1. Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 2. Insert student user (Never store plaintext password)
+    // 2. Insert student user (bcrypt hash + encrypted copy for Admin support)
     const [userResult] = await connection.query(
-      `INSERT INTO users (first_name, last_name, email, password_hash, role, status)
-       VALUES (?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
-      [firstName.trim(), lastName.trim(), studentEmail, passwordHash]
+      `INSERT INTO users (first_name, last_name, email, password_hash, raw_password, role, status)
+       VALUES (?, ?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
+      [firstName.trim(), lastName.trim(), studentEmail, passwordHash, encryptPassword(password)]
     );
     const newStudentId = userResult.insertId;
 

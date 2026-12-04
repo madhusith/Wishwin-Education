@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/database');
+const { encryptPassword } = require('../utils/passwordCipher');
 
 function getJwtSecret() {
   if (process.env.JWT_SECRET) {
@@ -80,11 +81,19 @@ async function register(req, res) {
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(password, saltRounds);
 
-    // 7. Insert new user (Never store plaintext password)
+    // 7. Insert new user (store bcrypt hash + AES-256-GCM encrypted copy for Admin support)
     const [result] = await pool.query(
-      `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-      [firstName.trim(), lastName.trim(), email.toLowerCase().trim(), phone ? phone.trim() : null, passwordHash, normalizedRole]
+      `INSERT INTO users (first_name, last_name, email, phone, password_hash, raw_password, role, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+      [
+        firstName.trim(),
+        lastName.trim(),
+        email.toLowerCase().trim(),
+        phone ? phone.trim() : null,
+        passwordHash,
+        encryptPassword(password),
+        normalizedRole,
+      ]
     );
 
     const userId = result.insertId;

@@ -425,15 +425,19 @@ export default function AdminUsersPage() {
                         </div>
                       </td>
 
-                      {/* Password with Reveal & Copy (Only revealed if set/reset in current session) */}
+                      {/* Password with Reveal & Copy */}
                       <td className="py-3.5 px-4">
                         <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
                           <span
                             className={`font-mono text-xs font-bold ${
-                              isPasswordRevealed && u.rawPassword ? 'text-blue-700 select-all' : 'text-slate-400 tracking-widest'
+                              u.rawPassword
+                                ? isPasswordRevealed
+                                  ? 'text-blue-700 select-all'
+                                  : 'text-slate-500 tracking-widest'
+                                : 'text-slate-400 tracking-widest'
                             }`}
                           >
-                            {isPasswordRevealed && u.rawPassword ? u.rawPassword : '••••••••'}
+                            {u.rawPassword ? (isPasswordRevealed ? u.rawPassword : '••••••••') : '••••••••'}
                           </span>
 
                           {u.rawPassword ? (
@@ -441,7 +445,7 @@ export default function AdminUsersPage() {
                               <button
                                 type="button"
                                 onClick={() => togglePasswordVisibility(u.id)}
-                                title={isPasswordRevealed ? 'Hide Password' : 'Show Newly Set Password'}
+                                title={isPasswordRevealed ? 'Hide Password' : 'Show Password'}
                                 className="text-slate-400 hover:text-slate-700 transition p-0.5 cursor-pointer ml-1"
                               >
                                 {isPasswordRevealed ? (
@@ -468,7 +472,7 @@ export default function AdminUsersPage() {
                             <button
                               type="button"
                               onClick={() => openResetModal(u)}
-                              title="Passwords are stored as secure bcrypt hashes. Click to reset & copy new password."
+                              title="Click to set/save password so it can be viewed here"
                               className="text-[10px] font-semibold text-amber-700 hover:underline ml-1 cursor-pointer"
                             >
                               Reset

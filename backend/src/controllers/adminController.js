@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
+const { encryptPassword, decryptPassword } = require('../utils/passwordCipher');
 
 // GET /api/admin/stats (Step E1)
 async function getAdminStats(req, res) {
@@ -41,7 +42,7 @@ async function getUsers(req, res) {
     const { role, search, status } = req.query;
 
     let query = `
-      SELECT id, first_name, last_name, email, phone, role, status, created_at, updated_at
+      SELECT id, first_name, last_name, email, phone, role, status, raw_password, created_at, updated_at
       FROM users
       WHERE 1=1
     `;
@@ -78,6 +79,7 @@ async function getUsers(req, res) {
         phone: u.phone,
         role: u.role,
         status: u.status,
+        rawPassword: decryptPassword(u.raw_password),
         createdAt: u.created_at,
         updatedAt: u.updated_at,
       })),
@@ -125,14 +127,15 @@ async function createUser(req, res) {
     const passwordHash = await bcrypt.hash(password, salt);
 
     const [result] = await pool.query(
-      `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (first_name, last_name, email, phone, password_hash, raw_password, role, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         firstName.trim(),
         lastName.trim(),
         email.toLowerCase().trim(),
         phone ? phone.trim() : null,
         passwordHash,
+        encryptPassword(password.trim()),
         normalizedRole,
         status.toUpperCase(),
       ]
@@ -148,6 +151,7 @@ async function createUser(req, res) {
         email: email.toLowerCase().trim(),
         role: normalizedRole,
         status: status.toUpperCase(),
+        rawPassword: password.trim(),
       },
     });
   } catch (error) {
@@ -188,9 +192,13 @@ async function updateUser(req, res) {
     }
 
     let passwordHash = existing[0].password_hash;
+    let encryptedRawPassword = existing[0].raw_password;
+    let plainUpdatedPassword = null;
     if (password && password.trim().length >= 6) {
       const salt = await bcrypt.genSalt(10);
       passwordHash = await bcrypt.hash(password.trim(), salt);
+      encryptedRawPassword = encryptPassword(password.trim());
+      plainUpdatedPassword = password.trim();
     }
 
     await pool.query(
@@ -201,7 +209,8 @@ async function updateUser(req, res) {
            phone = ?,
            role = COALESCE(?, role),
            status = COALESCE(?, status),
-           password_hash = ?
+           password_hash = ?,
+           raw_password = ?
        WHERE id = ?`,
       [
         firstName ? firstName.trim() : null,
@@ -211,6 +220,7 @@ async function updateUser(req, res) {
         role ? role.toUpperCase() : null,
         status ? status.toUpperCase() : null,
         passwordHash,
+        encryptedRawPassword,
         id,
       ]
     );
@@ -218,6 +228,7 @@ async function updateUser(req, res) {
     return res.status(200).json({
       success: true,
       message: 'User updated successfully.',
+      rawPassword: plainUpdatedPassword || decryptPassword(encryptedRawPassword),
     });
   } catch (error) {
     console.error('Error updating user:', error);
@@ -250,8 +261,8 @@ async function resetUserPassword(req, res) {
     const passwordHash = await bcrypt.hash(password.trim(), salt);
 
     await pool.query(
-      'UPDATE users SET password_hash = ? WHERE id = ?',
-      [passwordHash, id]
+      'UPDATE users SET password_hash = ?, raw_password = ? WHERE id = ?',
+      [passwordHash, encryptPassword(password.trim()), id]
     );
 
     return res.status(200).json({
@@ -261,6 +272,7 @@ async function resetUserPassword(req, res) {
         id: existing[0].id,
         email: existing[0].email,
         name: `${existing[0].first_name} ${existing[0].last_name}`,
+        rawPassword: password.trim(),
       },
     });
   } catch (error) {

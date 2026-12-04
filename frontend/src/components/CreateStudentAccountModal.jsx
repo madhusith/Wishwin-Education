@@ -14,6 +14,8 @@ import {
   Printer,
   ArrowLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../services/api';
@@ -42,6 +44,7 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showChildPassword, setShowChildPassword] = useState(false);
   const [createError, setCreateError] = useState('');
   const [createdSuccessData, setCreatedSuccessData] = useState(null);
 
@@ -330,14 +333,24 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
                     {t('parentChildPassword', 'Temporary Password')} *
                   </label>
-                  <input
-                    type="password"
-                    required
-                    value={childForm.password}
-                    onChange={(e) => setChildForm({ ...childForm, password: e.target.value })}
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showChildPassword ? 'text' : 'password'}
+                      required
+                      value={childForm.password}
+                      onChange={(e) => setChildForm({ ...childForm, password: e.target.value })}
+                      placeholder="••••••••"
+                      className="w-full px-3 pr-9 py-2 text-xs border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowChildPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label={showChildPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showChildPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
