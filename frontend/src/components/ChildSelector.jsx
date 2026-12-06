@@ -39,8 +39,13 @@ export default function ChildSelector({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             {t('parentSelectChild', 'Viewing Child Profile')}
           </span>
-          <p className="font-bold text-slate-800 text-xs sm:text-sm">
-            {currentChild?.name || 'Child'}
+          <p className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1.5">
+            <span>{currentChild?.name || 'Child'}</span>
+            {currentChild?.studentCode && (
+              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
+                {currentChild.studentCode}
+              </span>
+            )}
           </p>
         </div>
       </div>
@@ -57,7 +62,7 @@ export default function ChildSelector({
           >
             {childrenList.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} {c.email ? `(${c.email.split('@')[0]})` : ''}
+                {c.studentCode ? `[${c.studentCode}] ` : ''}{c.name} {c.email ? `(${c.email.split('@')[0]})` : ''}
               </option>
             ))}
           </select>

@@ -197,6 +197,15 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                   Student Login Credentials
                 </span>
 
+                {createdSuccessData.studentCode && (
+                  <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
+                    <span className="text-slate-500">Student No:</span>
+                    <strong className="text-indigo-700 font-mono font-extrabold text-sm bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                      {createdSuccessData.studentCode}
+                    </strong>
+                  </div>
+                )}
+
                 <div className="flex justify-between pb-1.5 border-b border-slate-200/60">
                   <span className="text-slate-500">Student Name:</span>
                   <strong className="text-slate-900">

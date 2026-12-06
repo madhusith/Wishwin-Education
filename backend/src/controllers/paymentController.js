@@ -465,7 +465,7 @@ async function getAllPaymentsAdmin(req, res) {
     // Base query for payments
     let query = `
       SELECT p.*, 
-             s.first_name AS student_first_name, s.last_name AS student_last_name, s.email AS student_email, s.phone AS student_phone,
+             s.student_code AS student_code, s.first_name AS student_first_name, s.last_name AS student_last_name, s.email AS student_email, s.phone AS student_phone,
              u.first_name AS payer_first_name, u.last_name AS payer_last_name, u.email AS payer_email, u.phone AS payer_phone
       FROM payments p
       JOIN users s ON s.id = p.student_id
@@ -493,6 +493,7 @@ async function getAllPaymentsAdmin(req, res) {
       const searchPattern = `%${search.trim()}%`;
       query += ` AND (
         p.transaction_id LIKE ? OR 
+        s.student_code LIKE ? OR 
         s.first_name LIKE ? OR 
         s.last_name LIKE ? OR 
         s.email LIKE ? OR 
@@ -502,7 +503,7 @@ async function getAllPaymentsAdmin(req, res) {
       )`;
       params.push(
         searchPattern, searchPattern, searchPattern, searchPattern,
-        searchPattern, searchPattern, searchPattern
+        searchPattern, searchPattern, searchPattern, searchPattern
       );
     }
 

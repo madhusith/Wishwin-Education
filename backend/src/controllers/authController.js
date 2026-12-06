@@ -134,14 +134,15 @@ async function login(req, res) {
       });
     }
 
-    // Fetch user by exact email or student username (@student.wishwin.edu)
+    // Fetch user by exact email, student username (@student.wishwin.edu), or Student ID (e.g. W00001)
     const cleanIdentifier = email.toLowerCase().trim();
+    const upperCode = email.toUpperCase().trim();
     const [rows] = await pool.query(
-      `SELECT id, first_name, last_name, email, password_hash, role, status 
+      `SELECT id, student_code, first_name, last_name, email, password_hash, role, status 
        FROM users 
-       WHERE email = ? OR email = ?
+       WHERE email = ? OR email = ? OR student_code = ?
        LIMIT 1`,
-      [cleanIdentifier, `${cleanIdentifier}@student.wishwin.edu`]
+      [cleanIdentifier, `${cleanIdentifier}@student.wishwin.edu`, upperCode]
     );
 
     if (rows.length === 0) {
@@ -177,6 +178,7 @@ async function login(req, res) {
       token,
       user: {
         id: user.id,
+        studentCode: user.student_code || null,
         firstName: user.first_name,
         lastName: user.last_name,
         email: user.email,

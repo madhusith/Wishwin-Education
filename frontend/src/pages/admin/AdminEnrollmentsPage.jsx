@@ -261,8 +261,13 @@ export default function AdminEnrollmentsPage() {
                           {s.firstName?.[0]}{s.lastName?.[0]}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-bold text-slate-900 truncate">
-                            {s.firstName} {s.lastName}
+                          <p className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                            <span>{s.firstName} {s.lastName}</span>
+                            {s.studentCode && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold shrink-0">
+                                {s.studentCode}
+                              </span>
+                            )}
                           </p>
                           <p className="text-[11px] text-slate-400 truncate">{s.email}</p>
                         </div>
@@ -364,7 +369,7 @@ export default function AdminEnrollmentsPage() {
                   <option value="">-- Choose a student --</option>
                   {availableStudents.map((st) => (
                     <option key={st.id} value={st.id}>
-                      {st.firstName} {st.lastName} ({st.email})
+                      {st.studentCode ? `[${st.studentCode}] ` : ''}{st.firstName} {st.lastName} ({st.email})
                     </option>
                   ))}
                 </select>

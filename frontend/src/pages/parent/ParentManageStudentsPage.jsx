@@ -148,7 +148,7 @@ export default function ParentManageStudentsPage() {
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Student ID: <strong className="text-slate-700 font-mono">WW-STU-00{child.id}</strong> • Username: <strong className="text-blue-700 font-mono">{child.email?.split('@')[0]}</strong>
+                    Student No: <strong className="text-slate-700 font-mono">{child.studentCode || `W${String(child.id).padStart(5, '0')}`}</strong> • Username: <strong className="text-blue-700 font-mono">{child.email?.split('@')[0]}</strong>
                   </p>
                 </div>
               </div>

@@ -13,12 +13,12 @@ ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description);
 -- teacher@wishwin.edu => Password@12345
 -- student@wishwin.edu => Password@12345
 -- parent@wishwin.edu  => Password@12345
-INSERT INTO users (id, first_name, last_name, email, phone, password_hash, role, status) VALUES
-(1, 'System', 'Admin', 'admin@wishwin.edu', '0771122334', '$2b$10$0r1wnGrdRBGK251GzfEEyeFjX4eTzf8BweyuPcKLvcsJgRPFV4tDm', 'ADMIN', 'ACTIVE'),
-(2, 'Kamal', 'Perera', 'teacher@wishwin.edu', '0772233445', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'TEACHER', 'ACTIVE'),
-(3, 'Nimal', 'Silva', 'student@wishwin.edu', '0773344556', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'STUDENT', 'ACTIVE'),
-(4, 'Sunil', 'Silva', 'parent@wishwin.edu', '0774455667', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'PARENT', 'ACTIVE')
-ON DUPLICATE KEY UPDATE email=VALUES(email);
+INSERT INTO users (id, student_code, first_name, last_name, email, phone, password_hash, role, status) VALUES
+(1, NULL, 'System', 'Admin', 'admin@wishwin.edu', '0771122334', '$2b$10$0r1wnGrdRBGK251GzfEEyeFjX4eTzf8BweyuPcKLvcsJgRPFV4tDm', 'ADMIN', 'ACTIVE'),
+(2, NULL, 'Kamal', 'Perera', 'teacher@wishwin.edu', '0772233445', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'TEACHER', 'ACTIVE'),
+(3, 'W00001', 'Nimal', 'Silva', 'student@wishwin.edu', '0773344556', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'STUDENT', 'ACTIVE'),
+(4, NULL, 'Sunil', 'Silva', 'parent@wishwin.edu', '0774455667', '$2b$10$qSsJvLF0s4YQKc918Ms2Lu7559bE4EuyCqntgdUctJqr8dH9wcF8O', 'PARENT', 'ACTIVE')
+ON DUPLICATE KEY UPDATE email=VALUES(email), student_code=COALESCE(student_code, VALUES(student_code));
 
 -- Classes under Grade 04, Grade 05, and Quiz Class
 INSERT INTO classes (id, grade_id, name, teacher_id, description, status) VALUES

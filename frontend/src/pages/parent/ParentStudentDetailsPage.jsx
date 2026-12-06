@@ -99,9 +99,9 @@ export default function ParentStudentDetailsPage() {
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg">
-                <span className="text-slate-400 text-[11px] block">Student ID</span>
-                <span className="font-bold text-slate-900 text-sm mt-0.5 block">
-                  WW-STU-00{child.id}
+                <span className="text-slate-400 text-[11px] block">Student No</span>
+                <span className="font-bold font-mono text-blue-700 text-sm mt-0.5 block">
+                  {child.studentCode || `W${String(child.id).padStart(5, '0')}`}
                 </span>
               </div>
 

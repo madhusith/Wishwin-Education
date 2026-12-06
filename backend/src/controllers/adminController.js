@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
 const { encryptPassword, decryptPassword } = require('../utils/passwordCipher');
+const { generateNextStudentCode } = require('../utils/studentCodeService');
 
 // GET /api/admin/stats (Step E1)
 async function getAdminStats(req, res) {
@@ -42,7 +43,7 @@ async function getUsers(req, res) {
     const { role, search, status } = req.query;
 
     let query = `
-      SELECT id, first_name, last_name, email, phone, role, status, raw_password, created_at, updated_at
+      SELECT id, student_code, first_name, last_name, email, phone, role, status, raw_password, created_at, updated_at
       FROM users
       WHERE 1=1
     `;
@@ -59,9 +60,9 @@ async function getUsers(req, res) {
     }
 
     if (search) {
-      query += ` AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR phone LIKE ?)`;
+      query += ` AND (student_code LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR phone LIKE ?)`;
       const term = `%${search.trim()}%`;
-      params.push(term, term, term, term);
+      params.push(term, term, term, term, term);
     }
 
     query += ` ORDER BY created_at DESC`;
@@ -73,6 +74,7 @@ async function getUsers(req, res) {
       count: rows.length,
       data: rows.map((u) => ({
         id: u.id,
+        studentCode: u.student_code || null,
         firstName: u.first_name,
         lastName: u.last_name,
         email: u.email,
@@ -126,26 +128,44 @@ async function createUser(req, res) {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    const [result] = await pool.query(
-      `INSERT INTO users (first_name, last_name, email, phone, password_hash, raw_password, role, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        firstName.trim(),
-        lastName.trim(),
-        email.toLowerCase().trim(),
-        phone ? phone.trim() : null,
-        passwordHash,
-        encryptPassword(password.trim()),
-        normalizedRole,
-        status.toUpperCase(),
-      ]
-    );
+    const connection = await pool.getConnection();
+    let result;
+    let studentCode = null;
+    try {
+      await connection.beginTransaction();
+      if (normalizedRole === 'STUDENT') {
+        studentCode = await generateNextStudentCode(connection);
+      }
+
+      [result] = await connection.query(
+        `INSERT INTO users (student_code, first_name, last_name, email, phone, password_hash, raw_password, role, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          studentCode,
+          firstName.trim(),
+          lastName.trim(),
+          email.toLowerCase().trim(),
+          phone ? phone.trim() : null,
+          passwordHash,
+          encryptPassword(password.trim()),
+          normalizedRole,
+          status.toUpperCase(),
+        ]
+      );
+      await connection.commit();
+    } catch (txErr) {
+      await connection.rollback();
+      throw txErr;
+    } finally {
+      connection.release();
+    }
 
     return res.status(201).json({
       success: true,
       message: `${normalizedRole} account created successfully.`,
       user: {
         id: result.insertId,
+        studentCode,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.toLowerCase().trim(),
@@ -201,9 +221,16 @@ async function updateUser(req, res) {
       plainUpdatedPassword = password.trim();
     }
 
+    let studentCode = existing[0].student_code || null;
+    const nextRole = role ? role.toUpperCase() : existing[0].role;
+    if (nextRole === 'STUDENT' && !studentCode) {
+      studentCode = await generateNextStudentCode(pool);
+    }
+
     await pool.query(
       `UPDATE users 
-       SET first_name = COALESCE(?, first_name),
+       SET student_code = ?,
+           first_name = COALESCE(?, first_name),
            last_name = COALESCE(?, last_name),
            email = COALESCE(?, email),
            phone = ?,
@@ -213,6 +240,7 @@ async function updateUser(req, res) {
            raw_password = ?
        WHERE id = ?`,
       [
+        studentCode,
         firstName ? firstName.trim() : null,
         lastName ? lastName.trim() : null,
         email ? email.toLowerCase().trim() : null,
@@ -333,13 +361,13 @@ async function updateUserStatus(req, res) {
 async function getStudentsList(req, res) {
   try {
     const { search } = req.query;
-    let query = 'SELECT id, first_name, last_name, email, phone FROM users WHERE role = "STUDENT" AND status = "ACTIVE"';
+    let query = 'SELECT id, student_code, first_name, last_name, email, phone FROM users WHERE role = "STUDENT" AND status = "ACTIVE"';
     const params = [];
 
     if (search) {
-      query += ' AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)';
+      query += ' AND (student_code LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)';
       const term = `%${search.trim()}%`;
-      params.push(term, term, term);
+      params.push(term, term, term, term);
     }
     query += ' ORDER BY first_name ASC, last_name ASC LIMIT 50';
 
@@ -348,6 +376,7 @@ async function getStudentsList(req, res) {
       success: true,
       data: rows.map((s) => ({
         id: s.id,
+        studentCode: s.student_code || null,
         firstName: s.first_name,
         lastName: s.last_name,
         email: s.email,

@@ -2,13 +2,14 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
 const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES } = require('./paymentController');
 const { encryptPassword } = require('../utils/passwordCipher');
+const { generateNextStudentCode } = require('../utils/studentCodeService');
 
 // GET /api/parent/children - List all children of the logged-in parent
 async function getChildren(req, res) {
   try {
     const parentId = req.user.id;
     const [children] = await pool.query(
-      `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
+      `SELECT u.id, u.student_code, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
        FROM parent_students ps
        JOIN users u ON ps.student_id = u.id
        WHERE ps.parent_id = ?
@@ -20,6 +21,7 @@ async function getChildren(req, res) {
       success: true,
       data: children.map((c) => ({
         id: c.id,
+        studentCode: c.student_code || null,
         name: `${c.first_name} ${c.last_name}`,
         firstName: c.first_name,
         lastName: c.last_name,
@@ -82,11 +84,12 @@ async function createChildAccount(req, res) {
     // 1. Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 2. Insert student user (bcrypt hash + encrypted copy for Admin support)
+    // 2. Auto-generate sequential Student ID (W00001, W00002, ...) and insert student user
+    const studentCode = await generateNextStudentCode(connection);
     const [userResult] = await connection.query(
-      `INSERT INTO users (first_name, last_name, email, password_hash, raw_password, role, status)
-       VALUES (?, ?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
-      [firstName.trim(), lastName.trim(), studentEmail, passwordHash, encryptPassword(password)]
+      `INSERT INTO users (student_code, first_name, last_name, email, password_hash, raw_password, role, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
+      [studentCode, firstName.trim(), lastName.trim(), studentEmail, passwordHash, encryptPassword(password)]
     );
     const newStudentId = userResult.insertId;
 
@@ -174,6 +177,7 @@ async function createChildAccount(req, res) {
       message: 'Student account created and enrolled successfully.',
       data: {
         studentId: newStudentId,
+        studentCode,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         username: cleanUsername,
@@ -204,14 +208,14 @@ async function getChildSummary(req, res) {
     let children = [];
     if (req.user.role === 'ADMIN' && requestedStudentId) {
       const [adminChild] = await pool.query(
-        `SELECT id, first_name, last_name, email, phone, status, created_at
+        `SELECT id, student_code, first_name, last_name, email, phone, status, created_at
          FROM users WHERE id = ? AND role = 'STUDENT'`,
         [requestedStudentId]
       );
       children = adminChild;
     } else {
       const [linkedChildren] = await pool.query(
-        `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
+        `SELECT u.id, u.student_code, u.first_name, u.last_name, u.email, u.phone, u.status, u.created_at
          FROM parent_students ps
          JOIN users u ON ps.student_id = u.id
          WHERE ps.parent_id = ?
@@ -419,6 +423,7 @@ async function getChildSummary(req, res) {
       data: {
         child: {
           id: child.id,
+          studentCode: child.student_code || null,
           name: `${child.first_name} ${child.last_name}`,
           firstName: child.first_name,
           lastName: child.last_name,
@@ -429,6 +434,7 @@ async function getChildSummary(req, res) {
         },
         children: children.map((c) => ({
           id: c.id,
+          studentCode: c.student_code || null,
           name: `${c.first_name} ${c.last_name}`,
           firstName: c.first_name,
           lastName: c.last_name,

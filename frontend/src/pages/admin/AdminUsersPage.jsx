@@ -122,7 +122,8 @@ export default function AdminUsersPage() {
       openResetModal(u);
       return;
     }
-    const text = `Wishwin LMS Login Credentials\nName: ${u.firstName} ${u.lastName}\nUsername / Email: ${u.email}\nPassword: ${u.rawPassword}\nLogin URL: ${window.location.origin}/login`;
+    const idLine = u.studentCode ? `Student No: ${u.studentCode}\n` : '';
+    const text = `Wishwin LMS Login Credentials\n${idLine}Name: ${u.firstName} ${u.lastName}\nUsername / Email: ${u.email}\nPassword: ${u.rawPassword}\nLogin URL: ${window.location.origin}/login`;
     copyToClipboard(text, `full-${u.id}`);
   };
 
@@ -308,7 +309,7 @@ export default function AdminUsersPage() {
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by name, email or phone..."
+            placeholder="Search by Student No (W00001), name, email or phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
@@ -391,8 +392,13 @@ export default function AdminUsersPage() {
                             {u.firstName?.[0]}{u.lastName?.[0]}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-slate-900 truncate">
-                              {u.firstName} {u.lastName}
+                            <p className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                              <span>{u.firstName} {u.lastName}</span>
+                              {u.studentCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold shrink-0">
+                                  {u.studentCode}
+                                </span>
+                              )}
                             </p>
                             <p className="text-[11px] text-slate-400 truncate">
                               {u.phone || 'No phone'}

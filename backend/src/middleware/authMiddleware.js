@@ -30,7 +30,7 @@ async function authenticateToken(req, res, next) {
     
     // Verify user exists and is ACTIVE
     const [rows] = await pool.query(
-      'SELECT id, first_name, last_name, email, role, status FROM users WHERE id = ?',
+      'SELECT id, student_code, first_name, last_name, email, role, status FROM users WHERE id = ?',
       [decoded.userId]
     );
 
@@ -43,6 +43,7 @@ async function authenticateToken(req, res, next) {
 
     req.user = {
       id: rows[0].id,
+      studentCode: rows[0].student_code || null,
       firstName: rows[0].first_name,
       lastName: rows[0].last_name,
       email: rows[0].email,

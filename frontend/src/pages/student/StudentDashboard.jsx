@@ -78,9 +78,16 @@ export default function StudentDashboard() {
         title={`${t('studentWelcome')}, ${user?.firstName || t('roleStudent')}! 👋`}
         subtitle={t('studentSubtitle')}
         badge={
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 uppercase tracking-wider border border-blue-200">
-            {t('studentPortalBadge')}
-          </span>
+          <div className="flex items-center gap-2">
+            {user?.studentCode && (
+              <span className="px-2.5 py-1 rounded-full text-xs font-extrabold font-mono bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {user.studentCode}
+              </span>
+            )}
+            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 uppercase tracking-wider border border-blue-200">
+              {t('studentPortalBadge')}
+            </span>
+          </div>
         }
       />
 
