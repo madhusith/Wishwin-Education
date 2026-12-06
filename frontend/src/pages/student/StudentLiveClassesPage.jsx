@@ -68,13 +68,16 @@ export default function StudentLiveClassesPage() {
     fetchLiveClasses();
   }, [user?.id]);
 
-  const handleJoinClass = async (session) => {
+  const handleJoinClass = async (session, preferredProvider) => {
     try {
       setJoining(true);
       setJoinError(null);
       setActiveSession(session);
 
-      const res = await api.post('/live/token', { liveClassId: session.id });
+      const res = await api.post('/live/token', {
+        liveClassId: session.id,
+        preferredProvider,
+      });
       const data = res.data;
       setSessionTokenData(data);
 
@@ -214,14 +217,49 @@ export default function StudentLiveClassesPage() {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleJoinClass(item)}
-                  disabled={joining}
-                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white text-red-600 hover:bg-red-50 font-extrabold text-sm shadow-md sm:hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
-                >
-                  <Play className="w-4 h-4 fill-current shrink-0" />
-                  <span>{joining && activeSession?.id === item.id ? 'Joining...' : 'Join Class Now'}</span>
-                </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+                  {item.provider === 'BOTH' ? (
+                    <>
+                      <button
+                        onClick={() => handleJoinClass(item, 'LIVEKIT')}
+                        disabled={joining}
+                        className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white text-red-600 hover:bg-red-50 font-extrabold text-sm shadow-md sm:hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        <Play className="w-4 h-4 fill-current shrink-0" />
+                        <span>{joining && activeSession?.id === item.id ? 'Joining...' : 'Join LiveKit (In-App)'}</span>
+                      </button>
+                      {item.meetingUrl && (
+                        <button
+                          onClick={() => handleJoinClass(item, 'ZOOM')}
+                          disabled={joining}
+                          className="w-full sm:w-auto px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-sm transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+                        >
+                          <ExternalLink className="w-4 h-4 shrink-0" />
+                          <span>Join via Zoom</span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => handleJoinClass(item)}
+                      disabled={joining}
+                      className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white text-red-600 hover:bg-red-50 font-extrabold text-sm shadow-md sm:hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {item.provider === 'ZOOM' || item.provider === 'OTHER' ? (
+                        <ExternalLink className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current shrink-0" />
+                      )}
+                      <span>
+                        {joining && activeSession?.id === item.id
+                          ? 'Joining...'
+                          : item.provider === 'ZOOM'
+                          ? 'Join Zoom Class'
+                          : 'Join Class Now'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -295,14 +333,39 @@ export default function StudentLiveClassesPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-slate-100">
-                  <button
-                    onClick={() => handleJoinClass(item)}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs hover:shadow-md transition flex items-center justify-center gap-1.5"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>Join Class</span>
-                  </button>
+                <div className="mt-5 pt-3 border-t border-slate-100 space-y-2">
+                  {item.provider === 'BOTH' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        onClick={() => handleJoinClass(item, 'LIVEKIT')}
+                        className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs hover:shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>LiveKit (In-App)</span>
+                      </button>
+                      {item.meetingUrl && (
+                        <button
+                          onClick={() => handleJoinClass(item, 'ZOOM')}
+                          className="w-full py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Open Zoom</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleJoinClass(item)}
+                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs hover:shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {item.provider === 'ZOOM' || item.provider === 'OTHER' ? (
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      )}
+                      <span>{item.provider === 'ZOOM' ? 'Join via Zoom' : 'Join Class'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

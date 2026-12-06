@@ -181,10 +181,13 @@ export default function TeacherLiveClassesPage() {
     }
   };
 
-  const handleJoinHost = async (item) => {
+  const handleJoinHost = async (item, preferredProvider) => {
     try {
-      const res = await api.post('/live/token', { liveClassId: item.id });
-      if (res.data?.meetingUrl) {
+      const res = await api.post('/live/token', {
+        liveClassId: item.id,
+        preferredProvider,
+      });
+      if (res.data?.provider === 'ZOOM' && res.data?.meetingUrl) {
         window.open(res.data.meetingUrl, '_blank', 'noopener,noreferrer');
       } else if (res.data?.token && res.data?.serverUrl) {
         // Embed directly inside LMS
@@ -192,8 +195,10 @@ export default function TeacherLiveClassesPage() {
           serverUrl: res.data.serverUrl,
           token: res.data.token,
           title: res.data.title || item.title,
-          className: res.data.className || item.class_name,
+          className: res.data.className || item.className,
         });
+      } else if (res.data?.meetingUrl) {
+        window.open(res.data.meetingUrl, '_blank', 'noopener,noreferrer');
       } else if (res.data?.roomName) {
         alert(`Host LiveKit Room: ${res.data.roomName}\nToken ready. Launching session.`);
       }
@@ -315,7 +320,7 @@ export default function TeacherLiveClassesPage() {
                     {item.gradeName} &bull; {item.className}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                    Provider: {item.provider}
+                    Provider: {item.provider === 'BOTH' ? 'LiveKit + Zoom' : item.provider}
                   </span>
                 </div>
 
@@ -373,14 +378,46 @@ export default function TeacherLiveClassesPage() {
                   </button>
                 )}
 
-                <button
-                  onClick={() => handleJoinHost(item)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 transition"
-                  title="Launch room as Host"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Enter Room</span>
-                </button>
+                {item.provider === 'BOTH' ? (
+                  <>
+                    <button
+                      onClick={() => handleJoinHost(item, 'LIVEKIT')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 transition cursor-pointer"
+                      title="Launch In-LMS LiveKit room as Host"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Enter LiveKit</span>
+                    </button>
+                    {item.meetingUrl && (
+                      <button
+                        onClick={() => handleJoinHost(item, 'ZOOM')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition cursor-pointer"
+                        title="Open Zoom Meeting link"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open Zoom</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    onClick={() => handleJoinHost(item)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 transition cursor-pointer"
+                    title="Launch room as Host"
+                  >
+                    {item.provider === 'ZOOM' || item.provider === 'OTHER' ? (
+                      <>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open {item.provider === 'ZOOM' ? 'Zoom' : 'Link'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        <span>Enter Room</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   onClick={() => openEditModal(item)}
@@ -531,6 +568,7 @@ export default function TeacherLiveClassesPage() {
                   >
                     <option value="LIVEKIT">LiveKit Cloud (In-LMS)</option>
                     <option value="ZOOM">Zoom Meeting</option>
+                    <option value="BOTH">Both (LiveKit In-LMS + Zoom)</option>
                     <option value="OTHER">Other Link</option>
                   </select>
                 </div>
@@ -552,7 +590,7 @@ export default function TeacherLiveClassesPage() {
                 </div>
               </div>
 
-              {formData.provider === 'LIVEKIT' ? (
+              {(formData.provider === 'LIVEKIT' || formData.provider === 'BOTH') && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     LiveKit Room Name (Optional)
@@ -565,14 +603,18 @@ export default function TeacherLiveClassesPage() {
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                 </div>
-              ) : (
+              )}
+
+              {formData.provider !== 'LIVEKIT' && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Meeting URL (Zoom / Google Meet link) *
+                    {formData.provider === 'BOTH'
+                      ? 'Zoom Meeting URL (Backup / Alternative Link) *'
+                      : 'Meeting URL (Zoom / Google Meet link) *'}
                   </label>
                   <input
                     type="url"
-                    required={formData.provider === 'ZOOM'}
+                    required={formData.provider === 'ZOOM' || formData.provider === 'BOTH'}
                     placeholder="https://zoom.us/j/123456789"
                     value={formData.meetingUrl}
                     onChange={(e) => setFormData({ ...formData, meetingUrl: e.target.value })}

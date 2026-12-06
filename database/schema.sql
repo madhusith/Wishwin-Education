@@ -77,7 +77,7 @@ CREATE TABLE live_classes (
     class_id INT NOT NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT,
-    provider ENUM('LIVEKIT', 'ZOOM', 'OTHER') NOT NULL DEFAULT 'LIVEKIT',
+    provider ENUM('LIVEKIT', 'ZOOM', 'BOTH', 'OTHER') NOT NULL DEFAULT 'LIVEKIT',
     meeting_url VARCHAR(500),
     room_name VARCHAR(150),
     scheduled_date DATE NOT NULL,

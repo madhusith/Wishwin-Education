@@ -1,6 +1,20 @@
 const { AccessToken, TrackSource, RoomServiceClient } = require('livekit-server-sdk');
 const { pool } = require('../config/database');
 
+let bothProviderChecked = false;
+async function ensureBothProviderColumn() {
+  if (bothProviderChecked) return;
+  try {
+    await pool.query(
+      `ALTER TABLE live_classes MODIFY COLUMN provider ENUM('LIVEKIT', 'ZOOM', 'BOTH', 'OTHER') NOT NULL DEFAULT 'LIVEKIT'`
+    );
+    bothProviderChecked = true;
+  } catch (err) {
+    // Ignore if already updated or insufficient ALTER privilege; query below will handle normally
+    bothProviderChecked = true;
+  }
+}
+
 // GET /api/live-classes
 async function getLiveClasses(req, res) {
   try {
@@ -220,9 +234,36 @@ async function createLiveClass(req, res) {
       }
     }
 
-    // Auto-generate room name for LiveKit if not provided
+    const normalizedProvider = (provider || 'LIVEKIT').toUpperCase().trim();
+    const validProviders = ['LIVEKIT', 'ZOOM', 'BOTH', 'OTHER'];
+    if (!validProviders.includes(normalizedProvider)) {
+      return res.status(400).json({
+        success: false,
+        message: `Provider must be one of: ${validProviders.join(', ')}.`,
+      });
+    }
+
+    const cleanMeetingUrl = meetingUrl ? meetingUrl.trim() : null;
+    if ((normalizedProvider === 'ZOOM' || normalizedProvider === 'BOTH') && !cleanMeetingUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'Zoom Meeting URL is required when provider includes Zoom.',
+      });
+    }
+    if (cleanMeetingUrl && !/^https?:\/\//i.test(cleanMeetingUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Meeting URL must begin with https:// or http://.',
+      });
+    }
+
+    if (normalizedProvider === 'BOTH') {
+      await ensureBothProviderColumn();
+    }
+
+    // Auto-generate room name for LiveKit / BOTH if not provided
     const resolvedRoomName =
-      provider === 'LIVEKIT'
+      normalizedProvider === 'LIVEKIT' || normalizedProvider === 'BOTH'
         ? roomName && roomName.trim()
           ? roomName.trim()
           : `wishwin-room-${classId}-${Date.now().toString().slice(-6)}`
@@ -237,8 +278,8 @@ async function createLiveClass(req, res) {
         classId,
         title.trim(),
         description ? description.trim() : null,
-        provider.toUpperCase(),
-        meetingUrl ? meetingUrl.trim() : null,
+        normalizedProvider,
+        normalizedProvider === 'LIVEKIT' ? null : cleanMeetingUrl,
         resolvedRoomName,
         scheduledDate,
         startTime,
@@ -302,6 +343,35 @@ async function updateLiveClass(req, res) {
       }
     }
 
+    const nextProvider = provider ? provider.toUpperCase().trim() : existing[0].provider;
+    const cleanMeetingUrl =
+      meetingUrl !== undefined ? (meetingUrl ? meetingUrl.trim() : null) : existing[0].meeting_url;
+
+    if ((nextProvider === 'ZOOM' || nextProvider === 'BOTH') && !cleanMeetingUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'Zoom Meeting URL is required when provider includes Zoom.',
+      });
+    }
+    if (cleanMeetingUrl && !/^https?:\/\//i.test(cleanMeetingUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Meeting URL must begin with https:// or http://.',
+      });
+    }
+
+    if (nextProvider === 'BOTH') {
+      await ensureBothProviderColumn();
+    }
+
+    let nextRoomName =
+      roomName !== undefined ? (roomName ? roomName.trim() : null) : existing[0].room_name;
+    if ((nextProvider === 'LIVEKIT' || nextProvider === 'BOTH') && !nextRoomName) {
+      nextRoomName = `wishwin-room-${existing[0].class_id}-${Date.now().toString().slice(-6)}`;
+    } else if (nextProvider === 'ZOOM' || nextProvider === 'OTHER') {
+      nextRoomName = null;
+    }
+
     await pool.query(
       `UPDATE live_classes 
        SET title = COALESCE(?, title),
@@ -317,9 +387,9 @@ async function updateLiveClass(req, res) {
       [
         title ? title.trim() : null,
         description !== undefined ? (description ? description.trim() : null) : existing[0].description,
-        provider ? provider.toUpperCase() : null,
-        meetingUrl !== undefined ? (meetingUrl ? meetingUrl.trim() : null) : existing[0].meeting_url,
-        roomName !== undefined ? (roomName ? roomName.trim() : null) : existing[0].room_name,
+        provider ? nextProvider : null,
+        nextProvider === 'LIVEKIT' ? null : cleanMeetingUrl,
+        nextRoomName,
         scheduledDate || null,
         startTime || null,
         endTime || null,
@@ -381,7 +451,7 @@ async function deleteLiveClass(req, res) {
 async function getLiveToken(req, res) {
   try {
     const user = req.user;
-    const { liveClassId } = req.body;
+    const { liveClassId, preferredProvider } = req.body;
 
     if (!liveClassId) {
       return res.status(400).json({
@@ -421,8 +491,13 @@ async function getLiveToken(req, res) {
       }
     }
 
-    // Step G4: Zoom fallback or custom URL
-    if (lc.provider === 'ZOOM' || (lc.provider === 'OTHER' && lc.meeting_url)) {
+    // Step G4: Zoom / custom URL flow (also used when user explicitly chooses Zoom on a BOTH session)
+    const wantsZoom =
+      (preferredProvider && preferredProvider.toUpperCase() === 'ZOOM' && lc.meeting_url) ||
+      lc.provider === 'ZOOM' ||
+      (lc.provider === 'OTHER' && lc.meeting_url);
+
+    if (wantsZoom) {
       return res.status(200).json({
         success: true,
         provider: 'ZOOM',
