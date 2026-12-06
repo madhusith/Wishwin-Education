@@ -2,7 +2,7 @@ import axios from 'axios';
 
 const isProduction = typeof window !== 'undefined' && window.location.hostname !== 'localhost';
 const defaultBaseURL = isProduction
-  ? 'https://dragon-readers-skirt-praise.trycloudflare.com/api'
+  ? 'https://spirit-cultural-throat-protein.trycloudflare.com/api'
   : 'http://localhost:5001/api';
 
 const api = axios.create({
