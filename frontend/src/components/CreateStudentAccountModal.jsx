@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   CheckCircle,
@@ -26,10 +26,11 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
   const { t } = useLanguage();
 
   const [step, setStep] = useState(1); // 1: Info & Classes, 2: Mock Payment Gateway
+  const [nextStudentCode, setNextStudentCode] = useState('');
+  const [loadingCode, setLoadingCode] = useState(false);
   const [childForm, setChildForm] = useState({
     firstName: '',
     lastName: '',
-    username: '',
     password: '',
     categories: [3], // default Grade 05
   });
@@ -47,6 +48,28 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
   const [showChildPassword, setShowChildPassword] = useState(false);
   const [createError, setCreateError] = useState('');
   const [createdSuccessData, setCreatedSuccessData] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const fetchNextCode = async () => {
+      try {
+        setLoadingCode(true);
+        const res = await api.get('/parent/next-student-code');
+        if (active && res.data?.data?.nextStudentCode) {
+          setNextStudentCode(res.data.data.nextStudentCode);
+        }
+      } catch (err) {
+        console.error('Failed to preview next student code:', err);
+      } finally {
+        if (active) setLoadingCode(false);
+      }
+    };
+    fetchNextCode();
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -131,7 +154,6 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
     setChildForm({
       firstName: '',
       lastName: '',
-      username: '',
       password: '',
       categories: [3],
     });
@@ -323,20 +345,30 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                 </div>
               </div>
 
-              {/* Child Username & Password */}
+              {/* Auto-Assigned Student ID & Child Password */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    {t('parentChildUsername', 'Child Username')} *
+                    Student ID (Auto-Assigned)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={childForm.username}
-                    onChange={(e) => setChildForm({ ...childForm, username: e.target.value })}
-                    placeholder="e.g. kasun04"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      readOnly
+                      disabled
+                      value={loadingCode ? 'Generating...' : nextStudentCode || 'Auto (W00001+)'}
+                      className="w-full px-3 pr-9 py-2 text-xs font-mono font-extrabold bg-slate-100 border border-slate-300 rounded-xl text-blue-700 cursor-not-allowed select-all"
+                    />
+                    <div
+                      className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 pointer-events-none"
+                      title="Automatically assigned by the system"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Assigned automatically — child uses this ID to sign in.
+                  </p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -478,7 +510,7 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                 <div className="flex justify-between items-center text-slate-600 pb-1.5 border-b border-slate-200">
                   <span>Student Name:</span>
                   <strong className="text-slate-900">
-                    {childForm.firstName} {childForm.lastName} ({childForm.username})
+                    {childForm.firstName} {childForm.lastName} {nextStudentCode ? `(${nextStudentCode})` : ''}
                   </strong>
                 </div>
 

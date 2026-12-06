@@ -2,7 +2,24 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
 const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES } = require('./paymentController');
 const { encryptPassword } = require('../utils/passwordCipher');
-const { generateNextStudentCode } = require('../utils/studentCodeService');
+const { generateNextStudentCode, peekNextStudentCode } = require('../utils/studentCodeService');
+
+// GET /api/parent/next-student-code - Preview next auto-assigned W0000x Student ID
+async function getNextStudentCode(req, res) {
+  try {
+    const nextStudentCode = await peekNextStudentCode();
+    return res.status(200).json({
+      success: true,
+      data: { nextStudentCode },
+    });
+  } catch (error) {
+    console.error('Error fetching next student code:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to generate next student number.',
+    });
+  }
+}
 
 // GET /api/parent/children - List all children of the logged-in parent
 async function getChildren(req, res) {
@@ -45,12 +62,12 @@ async function createChildAccount(req, res) {
   const connection = await pool.getConnection();
   try {
     const parentId = req.user.id;
-    const { firstName, lastName, username, password, categories } = req.body;
+    const { firstName, lastName, password, categories } = req.body;
 
-    if (!firstName || !lastName || !username || !password) {
+    if (!firstName || !lastName || !password) {
       return res.status(400).json({
         success: false,
-        message: 'First name, last name, username, and password are required.',
+        message: 'First name, last name, and password are required.',
       });
     }
 
@@ -61,31 +78,16 @@ async function createChildAccount(req, res) {
       });
     }
 
-    // Clean username/email: if no domain provided, format as username@student.wishwin.edu
-    const cleanUsername = username.trim().toLowerCase();
-    const studentEmail = cleanUsername.includes('@')
-      ? cleanUsername
-      : `${cleanUsername}@student.wishwin.edu`;
-
-    // Check if username/email already exists
-    const [existing] = await connection.query(
-      'SELECT id FROM users WHERE email = ? OR email = ?',
-      [studentEmail, cleanUsername]
-    );
-    if (existing.length > 0) {
-      return res.status(409).json({
-        success: false,
-        message: `An account with username '${cleanUsername}' already exists. Please choose a different username.`,
-      });
-    }
-
     await connection.beginTransaction();
 
     // 1. Hash password
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 2. Auto-generate sequential Student ID (W00001, W00002, ...) and insert student user
+    // 2. Auto-generate sequential Student ID (W00001, W00002, ...) — parents cannot manually set it
     const studentCode = await generateNextStudentCode(connection);
+    const cleanUsername = studentCode;
+    const studentEmail = `${studentCode.toLowerCase()}@student.wishwin.edu`;
+
     const [userResult] = await connection.query(
       `INSERT INTO users (student_code, first_name, last_name, email, password_hash, raw_password, role, status)
        VALUES (?, ?, ?, ?, ?, ?, 'STUDENT', 'ACTIVE')`,
@@ -557,6 +559,7 @@ async function updateChildEnrollments(req, res) {
 }
 
 module.exports = {
+  getNextStudentCode,
   getChildSummary,
   getChildren,
   createChildAccount,

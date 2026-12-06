@@ -5,6 +5,30 @@ function formatStudentCode(num) {
 }
 
 /**
+ * Non-locking preview of the next sequential student code for display in registration modals.
+ * The actual code is still generated authoritatively inside a transaction on submit.
+ */
+async function peekNextStudentCode() {
+  const [rows] = await pool.query(
+    `SELECT student_code
+     FROM users
+     WHERE student_code REGEXP '^W[0-9]+$'
+     ORDER BY CAST(SUBSTRING(student_code, 2) AS UNSIGNED) DESC
+     LIMIT 1`
+  );
+
+  let nextNumber = 1;
+  if (rows.length > 0 && rows[0].student_code) {
+    const currentNum = parseInt(rows[0].student_code.slice(1), 10);
+    if (!Number.isNaN(currentNum) && currentNum >= 1) {
+      nextNumber = currentNum + 1;
+    }
+  }
+
+  return formatStudentCode(nextNumber);
+}
+
+/**
  * Generates the next sequential student code (W00001, W00002, ...)
  * Pass an active transaction connection when inside a transaction so FOR UPDATE prevents collisions.
  */
@@ -95,6 +119,7 @@ async function ensureStudentCodeColumnAndBackfill() {
 
 module.exports = {
   formatStudentCode,
+  peekNextStudentCode,
   generateNextStudentCode,
   ensureStudentCodeColumnAndBackfill,
 };
