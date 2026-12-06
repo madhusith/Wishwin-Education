@@ -3,6 +3,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const app = require('./src/app');
 const { testConnection } = require('./src/config/database');
 const { ensureStudentCodeColumnAndBackfill } = require('./src/utils/studentCodeService');
+const { verifyAndCleanStoredPasswords } = require('./src/utils/passwordCipher');
 
 const PORT = process.env.PORT || 5000;
 
@@ -10,6 +11,7 @@ async function startServer() {
   try {
     await testConnection();
     await ensureStudentCodeColumnAndBackfill();
+    await verifyAndCleanStoredPasswords();
     app.listen(PORT, () => {
       console.log(`Wishwin LMS API running on port ${PORT}`);
     });

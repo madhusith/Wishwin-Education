@@ -1,4 +1,6 @@
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { pool } = require('../config/database');
 
 const ALGO = 'aes-256-gcm';
 const PREFIX = 'enc:';
@@ -39,7 +41,49 @@ function decryptPassword(storedValue) {
   }
 }
 
+/**
+ * On startup, verifies every stored raw_password against its actual bcrypt password_hash.
+ * - If raw_password does NOT match password_hash (stale/incorrect old data), clears it to NULL
+ *   so Admin User Management never displays an incorrect password.
+ * - If raw_password matches and is legacy plaintext, upgrades it to AES-256-GCM encryption.
+ */
+async function verifyAndCleanStoredPasswords() {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, password_hash, raw_password FROM users WHERE raw_password IS NOT NULL AND raw_password != ''`
+    );
+
+    let clearedCount = 0;
+    let upgradedCount = 0;
+
+    for (const u of rows) {
+      const candidate = decryptPassword(u.raw_password);
+      const isValid = candidate ? await bcrypt.compare(candidate, u.password_hash) : false;
+
+      if (!isValid) {
+        await pool.query(`UPDATE users SET raw_password = NULL WHERE id = ?`, [u.id]);
+        clearedCount += 1;
+      } else if (!u.raw_password.startsWith(PREFIX)) {
+        await pool.query(`UPDATE users SET raw_password = ? WHERE id = ?`, [
+          encryptPassword(candidate),
+          u.id,
+        ]);
+        upgradedCount += 1;
+      }
+    }
+
+    if (clearedCount > 0 || upgradedCount > 0) {
+      console.log(
+        `Password audit sync: cleared ${clearedCount} mismatched old password(s), encrypted ${upgradedCount} legacy password(s).`
+      );
+    }
+  } catch (err) {
+    console.warn('Skipping stored password verification:', err.message);
+  }
+}
+
 module.exports = {
   encryptPassword,
   decryptPassword,
+  verifyAndCleanStoredPasswords,
 };

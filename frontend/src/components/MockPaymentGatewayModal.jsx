@@ -234,7 +234,14 @@ export default function MockPaymentGatewayModal({
                 </div>
                 <div className="flex justify-between items-center pb-1.5 border-b border-slate-200">
                   <span className="text-slate-500">Student:</span>
-                  <strong className="text-slate-900">{student?.name || 'Student'}</strong>
+                  <div className="flex items-center gap-1.5">
+                    <strong className="text-slate-900">{student?.name || 'Student'}</strong>
+                    {student?.studentCode && (
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
+                        {student.studentCode}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex justify-between items-center pb-1.5 border-b border-slate-200">
                   <span className="text-slate-500">Amount:</span>
@@ -273,7 +280,14 @@ export default function MockPaymentGatewayModal({
               <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 flex items-center justify-between text-xs">
                 <div>
                   <span className="text-[11px] text-slate-500 font-medium">Paying for:</span>
-                  <p className="font-bold text-slate-900">{student?.name || 'Student'}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                    <p className="font-bold text-slate-900">{student?.name || 'Student'}</p>
+                    {student?.studentCode && (
+                      <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[11px] font-extrabold">
+                        {student.studentCode}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="text-right">
                   <span className="text-[11px] text-slate-500 font-medium">Total Fee:</span>

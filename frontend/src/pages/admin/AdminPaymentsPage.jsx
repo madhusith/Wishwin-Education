@@ -566,11 +566,16 @@ export default function AdminPaymentsPage() {
 
                         {/* Student Name */}
                         <td className="py-3.5 px-4">
-                          <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                             <GraduationCap className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             <span>
                               {p.student_first_name} {p.student_last_name}
                             </span>
+                            {p.student_code && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
+                                {p.student_code}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {p.student_email}
@@ -1123,8 +1128,13 @@ export default function AdminPaymentsPage() {
                         <User className="w-3 h-3 text-blue-600" />
                         Student Beneficiary
                       </div>
-                      <p className="font-bold text-slate-900 text-xs">
-                        {selectedPayment.student_first_name} {selectedPayment.student_last_name}
+                      <p className="font-bold text-slate-900 text-xs flex items-center gap-1.5 flex-wrap">
+                        <span>{selectedPayment.student_first_name} {selectedPayment.student_last_name}</span>
+                        {selectedPayment.student_code && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
+                            {selectedPayment.student_code}
+                          </span>
+                        )}
                       </p>
                       <p className="text-[11px] text-slate-500">{selectedPayment.student_email}</p>
                     </div>
