@@ -60,11 +60,3 @@ npm run dev
 
 ---
 
-## Default Demo Accounts
-
-| Role | Email | Password |
-|---|---|---|
-| **Admin** | `admin@wishwin.edu` | `Admin@12345` |
-| **Teacher** | `teacher@wishwin.edu` | `Password@12345` |
-| **Student** | `student@wishwin.edu` | `Password@12345` |
-| **Parent** | `parent@wishwin.edu` | `Password@12345` |
