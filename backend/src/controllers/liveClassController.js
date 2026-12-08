@@ -196,8 +196,9 @@ async function getLiveClassById(req, res) {
   }
 }
 
-// POST /api/live-classes (Step G1)
+// POST /api/live-classes (Step G1 - supports single or multi-day schedules)
 async function createLiveClass(req, res) {
+  const connection = await pool.getConnection();
   try {
     const user = req.user;
     const {
@@ -210,19 +211,44 @@ async function createLiveClass(req, res) {
       scheduledDate,
       startTime,
       endTime,
+      schedules,
       status = 'SCHEDULED',
     } = req.body;
 
-    if (!classId || !title || !scheduledDate || !startTime || !endTime) {
+    // Normalize single or multi-day schedule slots
+    const slots =
+      Array.isArray(schedules) && schedules.length > 0
+        ? schedules
+        : scheduledDate && startTime && endTime
+        ? [{ scheduledDate, startTime, endTime }]
+        : [];
+
+    if (!classId || !title || slots.length === 0) {
       return res.status(400).json({
         success: false,
-        message: 'classId, title, scheduledDate, startTime, and endTime are required.',
+        message: 'classId, title, and at least one schedule (date, startTime, endTime) are required.',
       });
+    }
+
+    if (slots.length > 14) {
+      return res.status(400).json({
+        success: false,
+        message: 'You can schedule up to 14 days at once.',
+      });
+    }
+
+    for (const slot of slots) {
+      if (!slot.scheduledDate || !slot.startTime || !slot.endTime) {
+        return res.status(400).json({
+          success: false,
+          message: 'Every scheduled day must include a date, start time, and end time.',
+        });
+      }
     }
 
     // Verify teacher assignment if user is TEACHER
     if (user.role === 'TEACHER') {
-      const [classRows] = await pool.query(
+      const [classRows] = await connection.query(
         'SELECT id FROM classes WHERE id = ? AND teacher_id = ?',
         [classId, user.id]
       );
@@ -261,7 +287,7 @@ async function createLiveClass(req, res) {
       await ensureBothProviderColumn();
     }
 
-    // Auto-generate room name for LiveKit / BOTH if not provided
+    // Auto-generate room name for LiveKit / BOTH if not provided (shared across multi-day slots)
     const resolvedRoomName =
       normalizedProvider === 'LIVEKIT' || normalizedProvider === 'BOTH'
         ? roomName && roomName.trim()
@@ -269,38 +295,58 @@ async function createLiveClass(req, res) {
           : `wishwin-room-${classId}-${Date.now().toString().slice(-6)}`
         : null;
 
-    const [result] = await pool.query(
-      `INSERT INTO live_classes (
-        class_id, title, description, provider, meeting_url, room_name, 
-        scheduled_date, start_time, end_time, status, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        classId,
-        title.trim(),
-        description ? description.trim() : null,
-        normalizedProvider,
-        normalizedProvider === 'LIVEKIT' ? null : cleanMeetingUrl,
-        resolvedRoomName,
-        scheduledDate,
-        startTime,
-        endTime,
-        status.toUpperCase(),
-        user.id,
-      ]
-    );
+    await connection.beginTransaction();
+
+    const insertedIds = [];
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const slotTitle = slots.length > 1 ? `${title.trim()} (Day ${i + 1})` : title.trim();
+      const [result] = await connection.query(
+        `INSERT INTO live_classes (
+          class_id, title, description, provider, meeting_url, room_name, 
+          scheduled_date, start_time, end_time, status, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          classId,
+          slotTitle,
+          description ? description.trim() : null,
+          normalizedProvider,
+          normalizedProvider === 'LIVEKIT' ? null : cleanMeetingUrl,
+          resolvedRoomName,
+          slot.scheduledDate,
+          slot.startTime,
+          slot.endTime,
+          status.toUpperCase(),
+          user.id,
+        ]
+      );
+      insertedIds.push(result.insertId);
+    }
+
+    await connection.commit();
 
     return res.status(201).json({
       success: true,
-      message: 'Live class scheduled successfully.',
-      liveClassId: result.insertId,
+      message:
+        insertedIds.length > 1
+          ? `${insertedIds.length} live class sessions scheduled successfully.`
+          : 'Live class scheduled successfully.',
+      liveClassId: insertedIds[0],
+      liveClassIds: insertedIds,
+      createdCount: insertedIds.length,
       roomName: resolvedRoomName,
     });
   } catch (error) {
+    try {
+      await connection.rollback();
+    } catch (e) {}
     console.error('Error creating live class:', error);
     return res.status(500).json({
       success: false,
       message: 'Failed to create live class.',
     });
+  } finally {
+    connection.release();
   }
 }
 
