@@ -100,7 +100,7 @@ export default function TeacherLiveClassesPage() {
       scheduledDate: today,
       startTime: '18:00',
       endTime: '19:30',
-      schedules: [{ scheduledDate: today, startTime: '18:00', endTime: '19:30' }],
+      schedules: [{ scheduledDate: today, startTime: '18:00', endTime: '19:30', meetingUrl: '' }],
       status: 'SCHEDULED',
     });
     setFormError(null);
@@ -127,7 +127,12 @@ export default function TeacherLiveClassesPage() {
         ...prev,
         schedules: [
           ...prev.schedules,
-          { scheduledDate: nextDate, startTime: last.startTime || '18:00', endTime: last.endTime || '19:30' },
+          {
+            scheduledDate: nextDate,
+            startTime: last.startTime || '18:00',
+            endTime: last.endTime || '19:30',
+            meetingUrl: '',
+          },
         ],
       };
     });
@@ -567,52 +572,125 @@ export default function TeacherLiveClassesPage() {
                 />
               </div>
 
-              {editingItem ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={formData.scheduledDate}
-                      onChange={(e) => setFormData({ ...formData, scheduledDate: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Start Time *
-                    </label>
-                    <input
-                      type="time"
-                      required
-                      value={formData.startTime}
-                      onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      End Time *
-                    </label>
-                    <input
-                      type="time"
-                      required
-                      value={formData.endTime}
-                      onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                    />
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Platform Provider *
+                  </label>
+                  <select
+                    value={formData.provider}
+                    onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                  >
+                    <option value="LIVEKIT">LiveKit Cloud (In-LMS)</option>
+                    <option value="ZOOM">Zoom Meeting</option>
+                    <option value="BOTH">Both (LiveKit In-LMS + Zoom)</option>
+                    <option value="OTHER">Other Link</option>
+                  </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={formData.status}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                  >
+                    <option value="SCHEDULED">SCHEDULED</option>
+                    <option value="LIVE">LIVE NOW</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </div>
+              </div>
+
+              {(formData.provider === 'LIVEKIT' || formData.provider === 'BOTH') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    LiveKit Room Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={
+                      !editingItem && formData.schedules.length > 1
+                        ? 'Auto-generated uniquely for each session if left empty'
+                        : 'Auto-generated if left empty'
+                    }
+                    value={formData.roomName}
+                    onChange={(e) => setFormData({ ...formData, roomName: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+              )}
+
+              {editingItem ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Date *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={formData.scheduledDate}
+                        onChange={(e) => setFormData({ ...formData, scheduledDate: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Start Time *
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={formData.startTime}
+                        onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        End Time *
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={formData.endTime}
+                        onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                      />
+                    </div>
+                  </div>
+
+                  {formData.provider !== 'LIVEKIT' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {formData.provider === 'BOTH'
+                          ? 'Zoom Meeting URL (Backup / Alternative Link) *'
+                          : 'Meeting URL (Zoom / Google Meet link) *'}
+                      </label>
+                      <input
+                        type="url"
+                        required={formData.provider === 'ZOOM' || formData.provider === 'BOTH'}
+                        placeholder="https://zoom.us/j/123456789"
+                        value={formData.meetingUrl}
+                        onChange={(e) => setFormData({ ...formData, meetingUrl: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-slate-700">
-                      Schedule Date(s) & Time *
+                      Session Schedule(s) *
                     </label>
                     <button
                       type="button"
@@ -620,26 +698,26 @@ export default function TeacherLiveClassesPage() {
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Add Another Day</span>
+                      <span>Add Another Session</span>
                     </button>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {formData.schedules.map((slot, idx) => (
                       <div
                         key={idx}
-                        className="p-2.5 bg-slate-50/90 border border-slate-200/80 rounded-xl space-y-2"
+                        className="p-3 bg-slate-50/90 border border-slate-200/80 rounded-xl space-y-2.5"
                       >
                         {formData.schedules.length > 1 && (
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-bold text-blue-700">
-                              Day {idx + 1}
+                              Session {idx + 1}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveScheduleDay(idx)}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
-                              title="Remove this day"
+                              title="Remove this session"
                             >
                               <Trash2 className="w-3 h-3" />
                               <span>Remove</span>
@@ -684,76 +762,33 @@ export default function TeacherLiveClassesPage() {
                             />
                           </div>
                         </div>
+
+                        {formData.provider !== 'LIVEKIT' && (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              {formData.schedules.length > 1
+                                ? `Zoom / Meeting URL (Session ${idx + 1})${idx === 0 ? ' *' : ' (leave blank to reuse Session 1 link)'}`
+                                : formData.provider === 'BOTH'
+                                ? 'Zoom Meeting URL (Backup / Alternative Link) *'
+                                : 'Meeting URL (Zoom / Google Meet link) *'}
+                            </label>
+                            <input
+                              type="url"
+                              required={(formData.provider === 'ZOOM' || formData.provider === 'BOTH') && idx === 0}
+                              placeholder={
+                                idx > 0
+                                  ? 'Paste Session ' + (idx + 1) + ' Zoom link (or leave blank to reuse Session 1)'
+                                  : 'https://zoom.us/j/123456789'
+                              }
+                              value={slot.meetingUrl || ''}
+                              onChange={(e) => handleScheduleSlotChange(idx, 'meetingUrl', e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            />
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Platform Provider *
-                  </label>
-                  <select
-                    value={formData.provider}
-                    onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                  >
-                    <option value="LIVEKIT">LiveKit Cloud (In-LMS)</option>
-                    <option value="ZOOM">Zoom Meeting</option>
-                    <option value="BOTH">Both (LiveKit In-LMS + Zoom)</option>
-                    <option value="OTHER">Other Link</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                  >
-                    <option value="SCHEDULED">SCHEDULED</option>
-                    <option value="LIVE">LIVE NOW</option>
-                    <option value="COMPLETED">COMPLETED</option>
-                    <option value="CANCELLED">CANCELLED</option>
-                  </select>
-                </div>
-              </div>
-
-              {(formData.provider === 'LIVEKIT' || formData.provider === 'BOTH') && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    LiveKit Room Name (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Auto-generated if left empty"
-                    value={formData.roomName}
-                    onChange={(e) => setFormData({ ...formData, roomName: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  />
-                </div>
-              )}
-
-              {formData.provider !== 'LIVEKIT' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {formData.provider === 'BOTH'
-                      ? 'Zoom Meeting URL (Backup / Alternative Link) *'
-                      : 'Meeting URL (Zoom / Google Meet link) *'}
-                  </label>
-                  <input
-                    type="url"
-                    required={formData.provider === 'ZOOM' || formData.provider === 'BOTH'}
-                    placeholder="https://zoom.us/j/123456789"
-                    value={formData.meetingUrl}
-                    onChange={(e) => setFormData({ ...formData, meetingUrl: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  />
                 </div>
               )}
 
@@ -777,7 +812,7 @@ export default function TeacherLiveClassesPage() {
                   {editingItem
                     ? 'Save Changes'
                     : formData.schedules.length > 1
-                    ? `Schedule ${formData.schedules.length} Days`
+                    ? `Schedule ${formData.schedules.length} Sessions`
                     : 'Schedule Class'}
                 </button>
               </div>

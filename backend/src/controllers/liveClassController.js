@@ -269,17 +269,35 @@ async function createLiveClass(req, res) {
       });
     }
 
-    const cleanMeetingUrl = meetingUrl ? meetingUrl.trim() : null;
-    if ((normalizedProvider === 'ZOOM' || normalizedProvider === 'BOTH') && !cleanMeetingUrl) {
-      return res.status(400).json({
-        success: false,
-        message: 'Zoom Meeting URL is required when provider includes Zoom.',
-      });
-    }
-    if (cleanMeetingUrl && !/^https?:\/\//i.test(cleanMeetingUrl)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Meeting URL must begin with https:// or http://.',
+    const cleanFallbackMeetingUrl = meetingUrl ? meetingUrl.trim() : null;
+    const firstSlotUrl = slots[0]?.meetingUrl ? slots[0].meetingUrl.trim() : null;
+    const defaultMeetingUrl = cleanFallbackMeetingUrl || firstSlotUrl || null;
+
+    const resolvedSlots = [];
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const slotUrl =
+        normalizedProvider === 'LIVEKIT'
+          ? null
+          : (slot.meetingUrl && slot.meetingUrl.trim()) || defaultMeetingUrl;
+
+      if ((normalizedProvider === 'ZOOM' || normalizedProvider === 'BOTH') && !slotUrl) {
+        return res.status(400).json({
+          success: false,
+          message: `Zoom Meeting URL is required for Session ${i + 1}.`,
+        });
+      }
+      if (slotUrl && !/^https?:\/\//i.test(slotUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: `Meeting URL for Session ${i + 1} must begin with https:// or http://.`,
+        });
+      }
+      resolvedSlots.push({
+        scheduledDate: slot.scheduledDate,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        meetingUrl: slotUrl,
       });
     }
 
@@ -287,8 +305,8 @@ async function createLiveClass(req, res) {
       await ensureBothProviderColumn();
     }
 
-    // Auto-generate room name for LiveKit / BOTH if not provided (shared across multi-day slots)
-    const resolvedRoomName =
+    // Auto-generate unique LiveKit room name per session when multiple sessions are scheduled
+    const baseRoomName =
       normalizedProvider === 'LIVEKIT' || normalizedProvider === 'BOTH'
         ? roomName && roomName.trim()
           ? roomName.trim()
@@ -298,9 +316,16 @@ async function createLiveClass(req, res) {
     await connection.beginTransaction();
 
     const insertedIds = [];
-    for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i];
-      const slotTitle = slots.length > 1 ? `${title.trim()} (Day ${i + 1})` : title.trim();
+    const roomNames = [];
+    for (let i = 0; i < resolvedSlots.length; i++) {
+      const slot = resolvedSlots[i];
+      const slotTitle = resolvedSlots.length > 1 ? `${title.trim()} (Session ${i + 1})` : title.trim();
+      const slotRoomName = baseRoomName
+        ? resolvedSlots.length > 1
+          ? `${baseRoomName}-s${i + 1}`
+          : baseRoomName
+        : null;
+
       const [result] = await connection.query(
         `INSERT INTO live_classes (
           class_id, title, description, provider, meeting_url, room_name, 
@@ -311,8 +336,8 @@ async function createLiveClass(req, res) {
           slotTitle,
           description ? description.trim() : null,
           normalizedProvider,
-          normalizedProvider === 'LIVEKIT' ? null : cleanMeetingUrl,
-          resolvedRoomName,
+          slot.meetingUrl,
+          slotRoomName,
           slot.scheduledDate,
           slot.startTime,
           slot.endTime,
@@ -321,6 +346,7 @@ async function createLiveClass(req, res) {
         ]
       );
       insertedIds.push(result.insertId);
+      if (slotRoomName) roomNames.push(slotRoomName);
     }
 
     await connection.commit();
@@ -334,7 +360,8 @@ async function createLiveClass(req, res) {
       liveClassId: insertedIds[0],
       liveClassIds: insertedIds,
       createdCount: insertedIds.length,
-      roomName: resolvedRoomName,
+      roomName: roomNames[0] || null,
+      roomNames,
     });
   } catch (error) {
     try {
