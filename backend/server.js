@@ -4,12 +4,14 @@ const app = require('./src/app');
 const { testConnection } = require('./src/config/database');
 const { ensureStudentCodeColumnAndBackfill } = require('./src/utils/studentCodeService');
 const { verifyAndCleanStoredPasswords } = require('./src/utils/passwordCipher');
+const { ensureClassFeeColumn } = require('./src/controllers/classController');
 
 const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   try {
     await testConnection();
+    await ensureClassFeeColumn();
     await ensureStudentCodeColumnAndBackfill();
     await verifyAndCleanStoredPasswords();
     app.listen(PORT, () => {

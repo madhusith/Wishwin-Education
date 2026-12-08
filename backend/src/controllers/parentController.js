@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/database');
-const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES } = require('./paymentController');
+const { getNextRenewalDate, getRenewalLabel, formatDateOnly, CATEGORY_FEES, getDynamicCategoryFees } = require('./paymentController');
 const { encryptPassword } = require('../utils/passwordCipher');
 const { generateNextStudentCode, peekNextStudentCode } = require('../utils/studentCodeService');
 
@@ -124,9 +124,10 @@ async function createChildAccount(req, res) {
       const paymentStatus = isReceipt ? 'PENDING' : 'COMPLETED';
       initialEnrollmentStatus = paymentStatus === 'COMPLETED' ? 'ACTIVE' : 'INACTIVE';
 
-      // Server-side authoritative fee calculation
+      // Server-side authoritative fee calculation from live class monthly_fee
+      const dynamicFees = await getDynamicCategoryFees(connection);
       const calculatedAmount = categoryIds.reduce(
-        (sum, id) => sum + (CATEGORY_FEES[id]?.fee || 2500),
+        (sum, id) => sum + Number(dynamicFees[id]?.fee ?? CATEGORY_FEES[id]?.fee ?? 2500),
         0
       );
       const cardLast4 = isReceipt ? null : String(pDetails.cardLast4 || '4242').slice(-4);

@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   XCircle,
   X,
+  Banknote,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -37,6 +38,7 @@ export default function AdminClassesPage() {
     gradeId: '',
     name: '',
     teacherId: '',
+    monthlyFee: '2500',
     description: '',
     status: 'ACTIVE',
   });
@@ -85,6 +87,7 @@ export default function AdminClassesPage() {
       gradeId: grades[0]?.id || '',
       name: '',
       teacherId: '',
+      monthlyFee: '2500',
       description: '',
       status: 'ACTIVE',
     });
@@ -98,6 +101,7 @@ export default function AdminClassesPage() {
       gradeId: c.gradeId,
       name: c.name,
       teacherId: c.teacherId || '',
+      monthlyFee: c.monthlyFee !== undefined && c.monthlyFee !== null ? String(c.monthlyFee) : '2500',
       description: c.description || '',
       status: c.status,
     });
@@ -114,6 +118,7 @@ export default function AdminClassesPage() {
       const payload = {
         ...formData,
         teacherId: formData.teacherId ? parseInt(formData.teacherId, 10) : null,
+        monthlyFee: formData.monthlyFee === '' ? 0 : Number(formData.monthlyFee),
       };
 
       if (editingClass) {
@@ -269,15 +274,26 @@ export default function AdminClassesPage() {
                   </div>
                 </div>
 
-                {/* Enrolled Students Counter */}
-                <div className="mt-3 flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-                  <span className="flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-slate-400" />
-                    Enrolled Students:
-                  </span>
-                  <span className="font-bold text-slate-800 tabular-nums">
-                    {c.studentCount}
-                  </span>
+                {/* Monthly Fee & Enrolled Students */}
+                <div className="mt-3 space-y-1.5 text-xs text-slate-500 pt-2.5 border-t border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Banknote className="w-3.5 h-3.5 text-emerald-500" />
+                      Monthly Fee:
+                    </span>
+                    <span className="font-extrabold text-emerald-700 font-mono tabular-nums">
+                      LKR {Number(c.monthlyFee ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      Enrolled Students:
+                    </span>
+                    <span className="font-bold text-slate-800 tabular-nums">
+                      {c.studentCount}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -391,22 +407,45 @@ export default function AdminClassesPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Assigned Teacher (Step E4)
-                </label>
-                <select
-                  value={formData.teacherId}
-                  onChange={(e) => setFormData({ ...formData, teacherId: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="">-- Unassigned --</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.firstName} {t.lastName} ({t.email})
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Assigned Teacher
+                  </label>
+                  <select
+                    value={formData.teacherId}
+                    onChange={(e) => setFormData({ ...formData, teacherId: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                  >
+                    <option value="">-- Unassigned --</option>
+                    {teachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.firstName} {t.lastName} ({t.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Monthly Class Fee (LKR) *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[11px] font-bold text-slate-400 pointer-events-none">
+                      LKR
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      required
+                      placeholder="2500"
+                      value={formData.monthlyFee}
+                      onChange={(e) => setFormData({ ...formData, monthlyFee: e.target.value })}
+                      className="w-full pl-11 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>

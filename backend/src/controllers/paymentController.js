@@ -30,13 +30,49 @@ function getRenewalLabel(validUntilDateStr) {
 }
 
 /**
- * Fee structure per grade / category (in LKR)
+ * Fallback fee structure per grade / category (in LKR) when no active classes exist
  */
 const CATEGORY_FEES = {
   2: { name: 'Grade 04 Scholarship', fee: 2500 },
   3: { name: 'Grade 05 Scholarship', fee: 2500 },
   4: { name: 'Quiz Class Practice', fee: 1500 },
 };
+
+/**
+ * Dynamically load category/grade fees from active classes.monthly_fee in MySQL
+ */
+async function getDynamicCategoryFees(conn = pool) {
+  const feesMap = {};
+  Object.keys(CATEGORY_FEES).forEach((k) => {
+    feesMap[k] = { ...CATEGORY_FEES[k] };
+  });
+
+  try {
+    const [rows] = await conn.query(
+      `SELECT 
+         g.id,
+         g.name,
+         COALESCE(SUM(CASE WHEN c.status = 'ACTIVE' THEN c.monthly_fee ELSE 0 END), 0) AS total_fee,
+         COUNT(CASE WHEN c.status = 'ACTIVE' THEN 1 END) AS active_count
+       FROM grades g
+       LEFT JOIN classes c ON c.grade_id = g.id
+       GROUP BY g.id, g.name`
+    );
+
+    rows.forEach((r) => {
+      const fallback = CATEGORY_FEES[r.id];
+      const computedFee = Number(r.active_count) > 0 ? Number(r.total_fee) : (fallback?.fee ?? 2500);
+      feesMap[r.id] = {
+        name: fallback?.name || r.name,
+        fee: computedFee,
+      };
+    });
+  } catch (err) {
+    console.warn('Using fallback CATEGORY_FEES:', err.message);
+  }
+
+  return feesMap;
+}
 
 /**
  * Format Date object or string as YYYY-MM-DD
@@ -156,6 +192,8 @@ async function getPaymentStatus(req, res) {
       created_at: formatDateOnly(item.created_at),
     }));
 
+    const dynamicCategoryFees = await getDynamicCategoryFees(pool);
+
     return res.status(200).json({
       success: true,
       data: {
@@ -167,7 +205,7 @@ async function getPaymentStatus(req, res) {
         validUntil, // Clean YYYY-MM-DD
         renewalPolicy: 'Every class expires monthly. Renewal date is every 2nd week of the month.',
         renewalLabel,
-        categoryFees: CATEGORY_FEES,
+        categoryFees: dynamicCategoryFees,
         latestPayment: latest ? {
           ...latest,
           valid_until: validUntil,
@@ -240,14 +278,15 @@ async function processMockPayment(req, res) {
       }
     }
 
+    const dynamicFees = await getDynamicCategoryFees(connection);
     const validCategoryIds = Array.isArray(parsedCategories)
-      ? [...new Set(parsedCategories.map((c) => parseInt(c, 10)).filter((n) => !isNaN(n) && CATEGORY_FEES[n]))]
+      ? [...new Set(parsedCategories.map((c) => parseInt(c, 10)).filter((n) => !isNaN(n) && dynamicFees[n]))]
       : [];
 
-    // Calculate authoritative fee server-side when categories are specified
+    // Calculate authoritative fee server-side from live class fees when categories are specified
     const parsedAmount =
       validCategoryIds.length > 0
-        ? validCategoryIds.reduce((sum, id) => sum + CATEGORY_FEES[id].fee, 0)
+        ? validCategoryIds.reduce((sum, id) => sum + Number(dynamicFees[id].fee || 0), 0)
         : parseFloat(amount);
 
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
@@ -772,6 +811,7 @@ module.exports = {
   getNextRenewalDate,
   getRenewalLabel,
   CATEGORY_FEES,
+  getDynamicCategoryFees,
   getPaymentStatus,
   processMockPayment,
   getPaymentHistory,

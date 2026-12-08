@@ -28,6 +28,7 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
   const [step, setStep] = useState(1); // 1: Info & Classes, 2: Mock Payment Gateway
   const [nextStudentCode, setNextStudentCode] = useState('');
   const [loadingCode, setLoadingCode] = useState(false);
+  const [gradePricing, setGradePricing] = useState(CATEGORY_PRICING);
   const [childForm, setChildForm] = useState({
     firstName: '',
     lastName: '',
@@ -52,12 +53,27 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    const fetchNextCode = async () => {
+    const fetchModalMeta = async () => {
       try {
         setLoadingCode(true);
-        const res = await api.get('/parent/next-student-code');
-        if (active && res.data?.data?.nextStudentCode) {
-          setNextStudentCode(res.data.data.nextStudentCode);
+        const [codeRes, gradesRes] = await Promise.allSettled([
+          api.get('/parent/next-student-code'),
+          api.get('/classes/grades'),
+        ]);
+        if (active && codeRes.status === 'fulfilled' && codeRes.value?.data?.data?.nextStudentCode) {
+          setNextStudentCode(codeRes.value.data.data.nextStudentCode);
+        }
+        if (active && gradesRes.status === 'fulfilled' && Array.isArray(gradesRes.value?.data?.data)) {
+          const updated = { ...CATEGORY_PRICING };
+          gradesRes.value.data.data.forEach((g) => {
+            if (g.activeClassCount > 0) {
+              updated[g.id] = {
+                ...(updated[g.id] || { id: g.id, name: g.name, desc: g.description || '' }),
+                price: Number(g.monthlyFee ?? 0),
+              };
+            }
+          });
+          setGradePricing(updated);
         }
       } catch (err) {
         console.error('Failed to preview next student code:', err);
@@ -65,7 +81,7 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
         if (active) setLoadingCode(false);
       }
     };
-    fetchNextCode();
+    fetchModalMeta();
     return () => {
       active = false;
     };
@@ -83,9 +99,9 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
     });
   };
 
-  // Calculate monthly total
+  // Calculate monthly total from live Admin class fees
   const totalAmount = childForm.categories.reduce(
-    (sum, catId) => sum + (CATEGORY_PRICING[catId]?.price || 2500),
+    (sum, catId) => sum + Number(gradePricing[catId]?.price ?? 2500),
     0
   );
 
@@ -427,7 +443,9 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                         <span className="text-[11px] text-slate-500">Special Papers 01 & 02</span>
                       </div>
                     </div>
-                    <span className="font-mono font-bold text-blue-700">LKR 2,500</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      LKR {Number(gradePricing[2]?.price ?? 2500).toLocaleString()}
+                    </span>
                   </div>
 
                   {/* Grade 05 */}
@@ -450,7 +468,9 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                         <span className="text-[11px] text-slate-500">Papers 01, 02 & Math</span>
                       </div>
                     </div>
-                    <span className="font-mono font-bold text-blue-700">LKR 2,500</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      LKR {Number(gradePricing[3]?.price ?? 2500).toLocaleString()}
+                    </span>
                   </div>
 
                   {/* Quiz Class */}
@@ -473,7 +493,9 @@ export default function CreateStudentAccountModal({ isOpen, onClose, onSuccess }
                         <span className="text-[11px] text-slate-500">MCQ Quizzes & Assessments</span>
                       </div>
                     </div>
-                    <span className="font-mono font-bold text-blue-700">LKR 1,500</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      LKR {Number(gradePricing[4]?.price ?? 1500).toLocaleString()}
+                    </span>
                   </div>
                 </div>
               </div>

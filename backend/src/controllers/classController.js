@@ -1,5 +1,19 @@
 const { pool } = require('../config/database');
 
+async function ensureClassFeeColumn() {
+  try {
+    const [cols] = await pool.query(`SHOW COLUMNS FROM classes LIKE 'monthly_fee'`);
+    if (cols.length === 0) {
+      await pool.query(
+        `ALTER TABLE classes ADD COLUMN monthly_fee DECIMAL(10,2) NOT NULL DEFAULT 2500.00 AFTER description`
+      );
+      console.log('Added classes.monthly_fee column.');
+    }
+  } catch (err) {
+    console.warn('Could not ensure classes.monthly_fee column:', err.message);
+  }
+}
+
 // GET /api/classes (Step E3)
 async function getClasses(req, res) {
   try {
@@ -11,6 +25,7 @@ async function getClasses(req, res) {
         c.id,
         c.name,
         c.description,
+        c.monthly_fee,
         c.status,
         c.grade_id,
         g.name AS grade_name,
@@ -53,6 +68,7 @@ async function getClasses(req, res) {
         id: r.id,
         name: r.name,
         description: r.description,
+        monthlyFee: Number(r.monthly_fee ?? 0),
         status: r.status,
         gradeId: r.grade_id,
         gradeName: r.grade_name,
@@ -80,6 +96,7 @@ async function getClassById(req, res) {
         c.id,
         c.name,
         c.description,
+        c.monthly_fee,
         c.status,
         c.grade_id,
         g.name AS grade_name,
@@ -108,6 +125,7 @@ async function getClassById(req, res) {
         id: r.id,
         name: r.name,
         description: r.description,
+        monthlyFee: Number(r.monthly_fee ?? 0),
         status: r.status,
         gradeId: r.grade_id,
         gradeName: r.grade_name,
@@ -128,12 +146,20 @@ async function getClassById(req, res) {
 // POST /api/classes (Step E3)
 async function createClass(req, res) {
   try {
-    const { gradeId, name, teacherId, description, status = 'ACTIVE' } = req.body;
+    const { gradeId, name, teacherId, description, monthlyFee = 2500, status = 'ACTIVE' } = req.body;
 
     if (!gradeId || !name) {
       return res.status(400).json({
         success: false,
         message: 'gradeId and class name are required.',
+      });
+    }
+
+    const parsedFee = Number(monthlyFee);
+    if (Number.isNaN(parsedFee) || parsedFee < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Monthly fee must be a valid non-negative number.',
       });
     }
 
@@ -158,9 +184,9 @@ async function createClass(req, res) {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO classes (grade_id, name, teacher_id, description, status)
-       VALUES (?, ?, ?, ?, ?)`,
-      [gradeId, name.trim(), teacherId || null, description ? description.trim() : null, status.toUpperCase()]
+      `INSERT INTO classes (grade_id, name, teacher_id, description, monthly_fee, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [gradeId, name.trim(), teacherId || null, description ? description.trim() : null, parsedFee, status.toUpperCase()]
     );
 
     return res.status(201).json({
@@ -181,7 +207,7 @@ async function createClass(req, res) {
 async function updateClass(req, res) {
   try {
     const { id } = req.params;
-    const { gradeId, name, teacherId, description, status } = req.body;
+    const { gradeId, name, teacherId, description, monthlyFee, status } = req.body;
 
     const [existing] = await pool.query('SELECT * FROM classes WHERE id = ?', [id]);
     if (existing.length === 0) {
@@ -189,6 +215,16 @@ async function updateClass(req, res) {
         success: false,
         message: 'Class not found.',
       });
+    }
+
+    if (monthlyFee !== undefined && monthlyFee !== null && monthlyFee !== '') {
+      const parsedFee = Number(monthlyFee);
+      if (Number.isNaN(parsedFee) || parsedFee < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Monthly fee must be a valid non-negative number.',
+        });
+      }
     }
 
     if (gradeId) {
@@ -208,12 +244,18 @@ async function updateClass(req, res) {
       }
     }
 
+    const nextFee =
+      monthlyFee !== undefined && monthlyFee !== null && monthlyFee !== ''
+        ? Number(monthlyFee)
+        : existing[0].monthly_fee;
+
     await pool.query(
       `UPDATE classes 
        SET grade_id = COALESCE(?, grade_id),
            name = COALESCE(?, name),
            teacher_id = ?,
            description = ?,
+           monthly_fee = ?,
            status = COALESCE(?, status)
        WHERE id = ?`,
       [
@@ -221,6 +263,7 @@ async function updateClass(req, res) {
         name ? name.trim() : null,
         teacherId !== undefined ? teacherId : existing[0].teacher_id,
         description !== undefined ? (description ? description.trim() : null) : existing[0].description,
+        nextFee,
         status ? status.toUpperCase() : null,
         id,
       ]
@@ -270,10 +313,27 @@ async function deleteClass(req, res) {
 // GET /api/grades
 async function getGrades(req, res) {
   try {
-    const [rows] = await pool.query('SELECT id, name, description FROM grades ORDER BY id ASC');
+    const [rows] = await pool.query(
+      `SELECT 
+         g.id,
+         g.name,
+         g.description,
+         COALESCE(SUM(CASE WHEN c.status = 'ACTIVE' THEN c.monthly_fee ELSE 0 END), 0) AS total_monthly_fee,
+         COUNT(CASE WHEN c.status = 'ACTIVE' THEN 1 END) AS active_class_count
+       FROM grades g
+       LEFT JOIN classes c ON c.grade_id = g.id
+       GROUP BY g.id, g.name, g.description
+       ORDER BY g.id ASC`
+    );
     return res.status(200).json({
       success: true,
-      data: rows,
+      data: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        description: r.description,
+        monthlyFee: Number(r.total_monthly_fee || 0),
+        activeClassCount: Number(r.active_class_count || 0),
+      })),
     });
   } catch (error) {
     console.error('Error fetching grades:', error);
@@ -426,6 +486,7 @@ async function removeStudent(req, res) {
 }
 
 module.exports = {
+  ensureClassFeeColumn,
   getClasses,
   getClassById,
   createClass,

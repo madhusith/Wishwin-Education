@@ -13,6 +13,7 @@ export default function ManageStudentClassesModal({
 }) {
   const { t } = useLanguage();
   const [selectedCategories, setSelectedCategories] = useState([]);
+  const [gradePricing, setGradePricing] = useState(CATEGORY_PRICING);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -28,6 +29,23 @@ export default function ManageStudentClassesModal({
       setError('');
       setSuccessMsg('');
       setIsPaymentModalOpen(false);
+      api
+        .get('/classes/grades')
+        .then((res) => {
+          if (Array.isArray(res.data?.data)) {
+            const updated = { ...CATEGORY_PRICING };
+            res.data.data.forEach((g) => {
+              if (g.activeClassCount > 0) {
+                updated[g.id] = {
+                  ...(updated[g.id] || { id: g.id, name: g.name, desc: g.description || '' }),
+                  price: Number(g.monthlyFee ?? 0),
+                };
+              }
+            });
+            setGradePricing(updated);
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen, initialCategoryIds]);
 
@@ -40,7 +58,7 @@ export default function ManageStudentClassesModal({
   };
 
   const totalAmount = selectedCategories.reduce(
-    (sum, catId) => sum + (CATEGORY_PRICING[catId]?.price || 2500),
+    (sum, catId) => sum + Number(gradePricing[catId]?.price ?? 2500),
     0
   );
 
@@ -156,7 +174,9 @@ export default function ManageStudentClassesModal({
                     <span className="block font-bold">
                       {t('parentGrade4Desc', 'Grade 04 Scholarship')}
                     </span>
-                    <span className="font-mono font-bold text-blue-700">LKR 2,500</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      LKR {Number(gradePricing[2]?.price ?? 2500).toLocaleString()}
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-normal">
                     Special Paper Part 01 & Special Paper Part 02
@@ -185,7 +205,9 @@ export default function ManageStudentClassesModal({
                     <span className="block font-bold">
                       {t('parentGrade5Desc', 'Grade 05 Scholarship')}
                     </span>
-                    <span className="font-mono font-bold text-blue-700">LKR 2,500</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      LKR {Number(gradePricing[3]?.price ?? 2500).toLocaleString()}
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-normal">
                     Special Paper Part 01 & 02 + Math Class
@@ -214,7 +236,9 @@ export default function ManageStudentClassesModal({
                     <span className="block font-bold">
                       {t('parentQuizClassDesc', 'Quiz Class Practice')}
                     </span>
-                    <span className="font-mono font-bold text-emerald-700">LKR 1,500</span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      LKR {Number(gradePricing[4]?.price ?? 1500).toLocaleString()}
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-normal">
                     Weekly MCQ practice tests and timed quizzes
